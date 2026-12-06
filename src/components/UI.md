@@ -294,8 +294,15 @@ Popup editor for a single calendar event.
 ## SidebarComponents
 
 ### `SideBar.vue`
-Collapsible navigation sidebar. Self-contained — reads routes from a hardcoded list.
-Persists open/closed state in `localStorage('isSideBarExtended')`.
+Navigation sidebar; also renders the app's `<router-view>` with the matching left/top padding.
+Routes come from a hardcoded list.
+- **Toggle:** a real `<button>` (hamburger ↔ X, `aria-expanded`, 44×44 px).
+- **Desktop (> 768px):** expanded (default 180px) or collapsed to a 52px rail that keeps the toggle.
+  Drag the right edge (or focus it and use ←/→) to resize between 160–400px; double-click resets.
+  Open state and width persist in `localStorage('sidebar:desktop')` (`{ open, width }`).
+- **Mobile (≤ 768px):** a 52px top bar holds the toggle; the drawer always starts closed, and closes on
+  navigation, backdrop tap or Escape. Escape never opens it.
+- The Logout entry logs out (dispatches `logout`) before going to `/login`.
 
 ---
 

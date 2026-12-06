@@ -1,5 +1,6 @@
 import { createApp } from 'vue';
 import App from './App.vue';
+import './views/cssViews/globals.css'; // default theme colours (overridden by saved siteColors)
 import store from './store';
 import router from './router';
 import axios from 'axios';
