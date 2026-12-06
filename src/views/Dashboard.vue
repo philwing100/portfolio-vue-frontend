@@ -146,6 +146,10 @@ export default {
         { key: 'month', label: 'Month' },
       ],
       rangeLists: {},   // date -> lists, for the week/month views
+      // Backend saves are held per date until that date's backend data has loaded, so the
+      // default list the UI creates while loading can't overwrite the real saved lists.
+      backendLoaded: {},  // date -> true once refreshFromBackend finished for it
+      heldSaves: {},      // date -> list object waiting for the backend load
       rangeLoadId: 0,
     };
   },
@@ -371,6 +375,11 @@ export default {
 
         const dateKey = listObject.date;
 
+        if (!this.backendLoaded[dateKey]) {
+          this.heldSaves[dateKey] = listObject;
+          return;
+        }
+
         if (!this.backendSaveTimers) {
           this.backendSaveTimers = {};
         }
@@ -467,6 +476,15 @@ export default {
         color: list.color || '#2196f3',
       }));
     },
+    // Called when a date's backend load is done. If the backend had lists for the date they
+    // win (they were just applied), so a save held during loading is dropped; otherwise the
+    // held save (e.g. a new list for an empty day) goes ahead.
+    finishBackendLoad(date, backendHadLists) {
+      this.backendLoaded[date] = true;
+      const held = this.heldSaves[date];
+      delete this.heldSaves[date];
+      if (held && !backendHadLists) this.scheduleBackendSave(held);
+    },
     async refreshFromBackend(date) {
       // When the user is not authenticated, we rely solely on
       // localStorage and skip backend calls.
@@ -474,12 +492,14 @@ export default {
         return;
       }
 
+      let backendHadLists = false;
       try {
         await this.$store.dispatch('checkAuth');
         const response = await getList({ parent_page: 'dashboard', date });
         const data = response && response.data;
 
         if (data && Array.isArray(data.lists)) {
+          backendHadLists = true;
           const normalized = this.normalizeLists(data.lists);
           const stored = this.getStoredList(date);
           const storedLists = stored && Array.isArray(stored.lists)
@@ -516,6 +536,8 @@ export default {
         }
       } catch (error) {
         console.warn('Failed to refresh dashboard lists:', error);
+      } finally {
+        this.finishBackendLoad(date, backendHadLists);
       }
     },
     async loadDateState(date) {
