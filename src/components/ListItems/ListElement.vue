@@ -180,7 +180,7 @@ export default {
       lastCall: 0,
       editingIndex: null,
       editingTemp: null,
-      isInternalUpdate: false,
+      lastEmitted: null, // JSON of the lists this component last emitted (T-008)
       editingListIndex: null,
       pomodoroChannel: null,
     };
@@ -188,8 +188,10 @@ export default {
   watch: {
     modelValue: {
       handler(newValue) {
-        if (this.isInternalUpdate) {
-          this.isInternalUpdate = false;
+        // Ignore only the echo of our own emit. (A one-shot "internal update" flag used to
+        // swallow the next change whatever it was, e.g. the day's data arriving in the same
+        // tick as the first emit, leaving a blank list that was then saved over the data.)
+        if (this.lastEmitted !== null && JSON.stringify(newValue) === this.lastEmitted) {
           return;
         }
 
@@ -463,8 +465,8 @@ export default {
     },
     
     emitLists() {
-      this.isInternalUpdate = true;
-      this.$emit("update:modelValue", JSON.parse(JSON.stringify(this.lists)));
+      this.lastEmitted = JSON.stringify(this.lists);
+      this.$emit("update:modelValue", JSON.parse(this.lastEmitted));
     },
 
     saveEditableText(index, event) {
