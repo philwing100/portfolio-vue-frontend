@@ -34,6 +34,23 @@ class MockApi {
     this.latencyMs = 0;           // artificial delay for /lists requests
     this.inFlight = 0;            // concurrent /lists requests right now
     this.maxInFlight = 0;         // highest concurrency seen
+    this.origin = 'http://localhost:8080'; // page origin, for CORS (updated per request)
+    // Google Calendar connection (foundation for T-009/T-010)
+    this.google = { connected: false, status: null, email: null, scopes: [], connectedAt: null, settings: {} };
+    this.googleCalendars = [
+      { id: 'test@example.com', summary: 'test@example.com', primary: true, accessRole: 'owner', backgroundColor: '#9fc6e7' },
+    ];
+  }
+
+  /** Mark Google Calendar as connected (or revoked) for the fake user. */
+  connectGoogle({ status = 'connected', email = this.user.email, settings = {} } = {}) {
+    this.google = {
+      connected: status === 'connected', status, email, connectedAt: new Date(0).toISOString(), settings,
+      scopes: ['openid', 'email',
+        'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+        'https://www.googleapis.com/auth/calendar.events.readonly',
+        'https://www.googleapis.com/auth/calendar.app.created'],
+    };
   }
 
   /** Accept `token` on protected routes. */
@@ -66,6 +83,7 @@ class MockApi {
     const url = new URL(req.url());
     const path = url.pathname.replace(/^\/api/, '').replace(/\/$/, '') || '/';
     const method = req.method();
+    if (req.headers().origin) this.origin = req.headers().origin;
     let body = null;
     try { body = req.postDataJSON(); } catch { body = req.postData(); }
     this.requests.push({ method, path, body, headers: req.headers() });
@@ -117,6 +135,28 @@ class MockApi {
       return json(201, { success: true, data });
     }
 
+    // ── Google Calendar connection (foundation) ─────────────────────────
+    if (path === '/google-calendar/status') return json(200, this.google);
+    if (path === '/google-calendar/connect' && method === 'POST') {
+      // Real flow: consent page -> backend callback -> /settings?google=connected. Simulated directly.
+      this.connectGoogle({ settings: this.google.settings });
+      return json(200, { url: `${this.origin}/settings?google=connected` });
+    }
+    if (path === '/google-calendar/disconnect' && method === 'POST') {
+      this.google = { connected: false, status: null, email: null, scopes: [], connectedAt: null, settings: {} };
+      return json(200, { connected: false });
+    }
+    if (path === '/google-calendar/settings' && method === 'POST') {
+      if (!this.google.status) return json(409, { error: 'not_connected' });
+      const { section, value } = body || {};
+      this.google.settings = { ...this.google.settings, [section]: { ...(this.google.settings[section] || {}), ...value } };
+      return json(200, { settings: this.google.settings });
+    }
+    if (path === '/google-calendar/calendars') {
+      if (this.google.status !== 'connected') return json(409, { error: this.google.status === 'revoked' ? 'revoked' : 'not_connected' });
+      return json(200, { calendars: this.googleCalendars });
+    }
+
     // ── streaks / flashcards: empty but valid ───────────────────────────
     if (path === '/streaks') return json(200, { success: true, data: [] });
     if (path.startsWith('/flashcards')) return json(200, { success: true, data: [] });
@@ -126,7 +166,7 @@ class MockApi {
 
   cors() {
     return {
-      'access-control-allow-origin': 'http://localhost:8080',
+      'access-control-allow-origin': this.origin,
       'access-control-allow-credentials': 'true',
       'access-control-allow-headers': 'authorization, content-type, x-refresh-token',
       'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',

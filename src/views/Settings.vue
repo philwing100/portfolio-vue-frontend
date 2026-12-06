@@ -23,6 +23,7 @@
       <Button :onClick="revertColors" variant="secondary">Revert</Button>
     </div>
     <RecurringTasksSettings />
+    <GoogleCalendarSettings />
   </div>
 </template>
 
@@ -30,6 +31,7 @@
 import colorpicker from '@/components/SettingsComponents/ColorPicker.vue';
 import Button from '@/components/GeneralComponents/Button.vue';
 import RecurringTasksSettings from '@/components/SettingsComponents/RecurringTasksSettings.vue';
+import GoogleCalendarSettings from '@/components/SettingsComponents/GoogleCalendarSettings.vue';
 
 export default {
   name: 'Settings',
@@ -37,6 +39,7 @@ export default {
     colorpicker,
     Button,
     RecurringTasksSettings,
+    GoogleCalendarSettings,
   },
   data() {
     return {
