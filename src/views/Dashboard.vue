@@ -5,12 +5,24 @@
       <div class="button-container">
         <!-- <MultiplayerToggle v-model="isChecked" label="Multiplayer"/>-->
         <!--Need to put these in a v-if is bound to the emits of multiplayer toggle-->
-        <div class="bigButton" id="previousDay" @click="decrementDay"
+        <div class="bigButton" id="previousDay" @click="previousPeriod" :title="`Previous ${calendarView}`"
           :style="{ 'background-color': 'var(--primaryColor)' }">&lt;&lt;</div>
         <DateInput :style="{ margin: '0rem', color: 'white' }" @date-selected="handleDateChange" v-model="currentDate" />
-        <div class="bigButton" id="nextDay" @click="incrementDay" :style="{ 'background-color': 'var(--primaryColor)' }">
+        <div class="bigButton" id="nextDay" @click="nextPeriod" :title="`Next ${calendarView}`" :style="{ 'background-color': 'var(--primaryColor)' }">
           >>
         </div>
+      </div>
+      <div class="view-switch" role="group" aria-label="Calendar view">
+        <button
+          v-for="view in calendarViews"
+          :key="view.key"
+          type="button"
+          class="view-switch-button"
+          :class="{ active: calendarView === view.key }"
+          :aria-pressed="String(calendarView === view.key)"
+          :data-testid="`view-${view.key}`"
+          @click="setCalendarView(view.key)"
+        >{{ view.label }}</button>
       </div>
     </div>
 
@@ -21,10 +33,26 @@
         @touchend="handleTouchEnd"
       >
         <!-- Pomodoro is only visible on non-mobile layouts -->
-        <Pomodoro v-if="!isMobile" :currentTask="currentInProgressTask" />
+        <Pomodoro v-if="!isMobile && calendarView === 'day'" :currentTask="currentInProgressTask" />
+
+        <!-- Week / month: read-only overview; clicking a day opens it in day view -->
+        <WeekCalendar
+          v-if="calendarView === 'week'"
+          :dates="rangeDates"
+          :listsByDate="rangeLists"
+          @select-date="openDay"
+        />
+        <MonthCalendar
+          v-else-if="calendarView === 'month'"
+          :anchorDate="currentDate"
+          :dates="rangeDates"
+          :listsByDate="rangeLists"
+          :maxVisible="isMobile ? 2 : 3"
+          @select-date="openDay"
+        />
 
         <!-- Desktop / tablet: show calendar and list side by side -->
-        <template v-if="!isMobile">
+        <template v-else-if="!isMobile">
           <DailyCalendar v-model:lists="dailyLists" :date="currentDate" />
           <ListElement
             listName="Daily List"
@@ -58,15 +86,34 @@
 import colors from '@/assets/colors.json';
 import ListElement from '@/components/ListItems/ListElement.vue';
 import DailyCalendar from '@/components/CalendarComponents/DailyCalendar.vue';
+import WeekCalendar from '@/components/CalendarComponents/WeekCalendar.vue';
+import MonthCalendar from '@/components/CalendarComponents/MonthCalendar.vue';
 import DateInput from '@/components/ListItems/DateInput.vue';
 import './cssViews/Dashboard.css';
 import MultiplayerToggle from '@/components/DashboardComponents/MultiplayerToggle.vue';
 import Pomodoro from '@/components/LearnComponents/Pomodoro.vue';
-import { getTodayDate, incrementDate, decrementDate } from '../date.js'
+import { getTodayDate, addDays, addMonths, weekDates, monthGridDates } from '../date.js'
 import { mapState } from 'vuex';
 import { getList, createList } from '../api.js';
 
 const DASHBOARD_LIST_STORAGE_PREFIX = 'dashboard-list-object:';
+const CALENDAR_VIEW_STORAGE_KEY = 'dashboard:calendarView';
+const CALENDAR_VIEWS = ['day', 'week', 'month'];
+const RANGE_FETCH_CONCURRENCY = 6;
+
+/** Map over items with at most `limit` promises in flight. */
+async function mapLimit(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
 
 export default {
   name: 'DashboardWorld',
@@ -74,6 +121,8 @@ export default {
     Pomodoro,
     ListElement,
     DailyCalendar,
+    WeekCalendar,
+    MonthCalendar,
     DateInput,
     MultiplayerToggle,
   },
@@ -88,10 +137,26 @@ export default {
       touchStartX: 0,
       touchStartY: 0,
       backendSaveTimers: {},
+      calendarView: CALENDAR_VIEWS.includes(localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY))
+        ? localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY)
+        : 'day',
+      calendarViews: [
+        { key: 'day', label: 'Day' },
+        { key: 'week', label: 'Week' },
+        { key: 'month', label: 'Month' },
+      ],
+      rangeLists: {},   // date -> lists, for the week/month views
+      rangeLoadId: 0,
     };
   },
   computed: {
     ...mapState(['isAuthenticated', 'user']),
+
+    rangeDates() {
+      if (this.calendarView === 'week') return weekDates(this.currentDate);
+      if (this.calendarView === 'month') return monthGridDates(this.currentDate);
+      return [];
+    },
 
     currentInProgressTask() {
       const now = new Date();
@@ -138,6 +203,9 @@ export default {
         this.loadDateState(newDate);
       }
     },
+    rangeDates(newDates, oldDates) {
+      if (newDates.join() !== (oldDates || []).join()) this.loadRange();
+    },
   },
   methods: {
     _timeToMinutes(time) {
@@ -154,11 +222,71 @@ export default {
     handleDateChange(date) {
       this.currentDate = date;
     },
-    decrementDay() {
-      this.currentDate = decrementDate(this.currentDate);
+    // Prev/next move by the current view's period.
+    previousPeriod() {
+      this.shiftPeriod(-1);
     },
-    incrementDay() {
-      this.currentDate = incrementDate(this.currentDate);
+    nextPeriod() {
+      this.shiftPeriod(1);
+    },
+    shiftPeriod(direction) {
+      if (this.calendarView === 'week') this.currentDate = addDays(this.currentDate, 7 * direction);
+      else if (this.calendarView === 'month') this.currentDate = addMonths(this.currentDate, direction);
+      else this.currentDate = addDays(this.currentDate, direction);
+    },
+    setCalendarView(view) {
+      if (!CALENDAR_VIEWS.includes(view)) return;
+      this.calendarView = view;
+      localStorage.setItem(CALENDAR_VIEW_STORAGE_KEY, view);
+    },
+    openDay(date) {
+      this.setCalendarView('day');
+      this.currentDate = date;
+    },
+    // Load every day shown in the week/month view: cached days immediately, then the
+    // backend for all of them in parallel (limited concurrency), updating the cache.
+    async loadRange() {
+      const dates = this.rangeDates;
+      const loadId = ++this.rangeLoadId;
+      if (!dates.length) {
+        this.rangeLists = {};
+        return;
+      }
+
+      const cached = {};
+      dates.forEach((date) => {
+        const stored = this.getStoredList(date);
+        if (stored) cached[date] = this.normalizeLists(stored.lists);
+      });
+      this.rangeLists = cached;
+
+      if (!this.isAuthenticated) return;
+      try {
+        await this.$store.dispatch('checkAuth');
+      } catch (e) {
+        return;
+      }
+      if (!this.isAuthenticated) return;
+
+      const results = await mapLimit(dates, RANGE_FETCH_CONCURRENCY, (date) =>
+        getList({ parent_page: 'dashboard', date })
+          .then((response) => [date, response && response.data])
+          .catch(() => [date, null])
+      );
+      if (loadId !== this.rangeLoadId) return; // a newer range was requested meanwhile
+
+      const merged = { ...this.rangeLists };
+      results.forEach(([date, data]) => {
+        if (!data || !Array.isArray(data.lists)) return;
+        const normalized = this.normalizeLists(data.lists);
+        merged[date] = normalized;
+        const stored = this.getStoredList(date);
+        if (!stored || !this.areListsEqual(normalized, this.normalizeLists(stored.lists))) {
+          const listObject = this.buildListObject(date, normalized, this.extractTimestamp(data));
+          localStorage.setItem(this.getStorageKey(date), JSON.stringify(listObject));
+        }
+      });
+      this.rangeLists = merged;
     },
     onEventClicked({ event, listType, index }) {
       console.log(`Event clicked:`, event);
@@ -399,6 +527,7 @@ export default {
     this.updateIsMobile();
     window.addEventListener('resize', this.updateIsMobile);
     this.loadDateState(this.currentDate);
+    if (this.calendarView !== 'day') this.loadRange();
   },
   beforeUnmount() {
     window.removeEventListener('resize', this.updateIsMobile);

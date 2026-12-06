@@ -258,6 +258,10 @@ export default {
   background-color: var(--primaryColor);
 }
 
+.sidebar.mobile {
+  z-index: 5; /* above the backdrop */
+}
+
 .sidebar.resizing,
 .app-content.resizing {
   transition: none;
@@ -364,6 +368,6 @@ export default {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.45);
-  z-index: 3;
+  z-index: 4; /* covers page controls in the menu bar, under the drawer */
 }
 </style>

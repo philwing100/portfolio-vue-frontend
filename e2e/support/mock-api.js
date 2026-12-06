@@ -31,6 +31,9 @@ class MockApi {
     this.user = { id: 1, email: 'test@example.com' };
     this.failNetworkFor = new Set(); // paths that simulate a network error
     this.overrides = [];          // [{ match(method, path), handle(route, body) }]
+    this.latencyMs = 0;           // artificial delay for /lists requests
+    this.inFlight = 0;            // concurrent /lists requests right now
+    this.maxInFlight = 0;         // highest concurrency seen
   }
 
   /** Accept `token` on protected routes. */
@@ -95,6 +98,12 @@ class MockApi {
     if (!authed) return json(401, { message: 'Invalid or expired token' });
 
     // ── lists ────────────────────────────────────────────────────────────
+    if (path === '/lists' && this.latencyMs) {
+      this.inFlight += 1;
+      this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
+      await new Promise((r) => setTimeout(r, this.latencyMs));
+      this.inFlight -= 1;
+    }
     if (path === '/lists' && body?.action === 'getList') {
       const { parent_page, date } = body.params || {};
       const lists = this.getLists(date, parent_page);

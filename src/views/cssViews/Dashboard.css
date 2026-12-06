@@ -92,3 +92,44 @@ body {
     flex: 1 0 100%;
   }
 }
+/* Day / Week / Month switch (T-002) */
+.view-switch {
+  display: flex;
+  border: 1px solid var(--secondaryColor);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.view-switch .view-switch-button {
+  background: transparent;
+  color: var(--accentColor);
+  border: none;
+  padding: 0.4rem 0.8rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.view-switch .view-switch-button + .view-switch-button {
+  border-left: 1px solid var(--secondaryColor);
+}
+
+.view-switch .view-switch-button.active,
+.view-switch .view-switch-button:hover {
+  background-color: var(--secondaryColor);
+}
+
+@media (max-width: 768px) {
+  /* On phones the switch sits in the empty right side of the menu bar */
+  .view-switch {
+    position: fixed;
+    top: 0.5rem;
+    right: 0.5rem;
+    z-index: 3;
+    background-color: var(--primaryColor);
+  }
+
+  .view-switch .view-switch-button {
+    padding: 0.45rem 0.6rem;
+    font-size: 0.85rem;
+  }
+}
