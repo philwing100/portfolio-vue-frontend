@@ -3,6 +3,7 @@ import App from './App.vue';
 import store from './store';
 import router from './router';
 import axios from 'axios';
+import { startTokenRefreshTimer } from './axios';
 
 axios.defaults.withCredentials = true;
 
@@ -11,8 +12,9 @@ const app = createApp(App);
 app.use(store);
 app.use(router);
 
-// On initial load, derive auth state from any existing token
-// without relying on the broken refresh-token endpoint.
+// On initial load, derive auth state from any stored token (refreshing it if it's
+// a day old), then keep the session alive while the app stays open.
 store.dispatch('checkAuth').finally(() => {
 	app.mount('#app');
+	startTokenRefreshTimer();
 });

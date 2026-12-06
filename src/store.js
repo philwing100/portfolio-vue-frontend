@@ -1,6 +1,5 @@
 import { createStore } from 'vuex';
-import { instance as axios } from './axios';
-import { baseURL } from './axios';
+import { instance as axios, refreshToken, ensureFreshToken, decodeToken } from './axios';
 
 const store = createStore({
   state: {
@@ -33,24 +32,31 @@ const store = createStore({
     },
   },
   actions: {
+    // Works out whether the stored token is still good. Refreshes it if it's a day old;
+    // a 401 is refreshed-and-retried by the axios interceptor. Only a confirmed auth
+    // failure logs the user out: network errors keep the user logged in.
     async checkAuth({ commit }) {
-      const token = localStorage.getItem('token');
-      console.log('token: ' + token);
-      if (token) {
-        try {
-          const response = await axios.get('/auth/check-auth', {
-            headers: { authorization: `${token}` }  // Send JWT in header
-          });
-
-          // Commit the user and token from response
-          commit('SET_USER', response.data.user);
-          commit('SET_TOKEN', token);
-        } catch (error) {
-          console.warn('Not authenticated:', error);
+      if (!localStorage.getItem('token')) {
+        commit('LOGOUT');
+        return;
+      }
+      await ensureFreshToken();
+      try {
+        const response = await axios.get('/auth/check-auth');
+        commit('SET_USER', response.data.user);
+      } catch (error) {
+        const status = error?.response?.status;
+        if (status === 401 || status === 403) {
+          commit('LOGOUT');
+          return;
+        }
+        // Offline or server error: trust the stored token until it actually expires.
+        const payload = decodeToken(localStorage.getItem('token') || '');
+        if (payload && (!payload.exp || payload.exp * 1000 > Date.now())) {
+          commit('SET_USER', { id: payload.id, email: payload.email });
+        } else {
           commit('LOGOUT');
         }
-      } else {
-        commit('LOGOUT');
       }
     },
 
@@ -61,7 +67,6 @@ const store = createStore({
         urlParams.get('access_token') ||
         urlParams.get('accessToken');  // Get the JWT token from the URL
 
-      console.log(token);
 
       if (token) {
         commit('SET_TOKEN', token);  // Save the token in Vuex state and localStorage
@@ -71,28 +76,21 @@ const store = createStore({
       }
     },
 
-    async refreshToken({ commit }) {
+    async refreshToken() {
       try {
-        const response = await axios.post('/auth/refresh', {}, { skipAuthRefresh: true });
-        const newToken = response?.data?.token || response?.data?.accessToken;
-        if (newToken) {
-          commit('SET_TOKEN', newToken);
-          return newToken;
-        }
-        return null;
+        return await refreshToken();
       } catch (error) {
-        console.warn('Refresh token error:', error);
         return null;
       }
     },
 
-
     async logout({ commit }) {
       try {
         await axios.post('/auth/logout');
-        commit('LOGOUT');
       } catch (error) {
         console.warn('Logout error:', error);
+      } finally {
+        commit('LOGOUT');
       }
     },
   },
