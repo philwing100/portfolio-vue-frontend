@@ -22,18 +22,21 @@
       <Button :onClick="saveColors" variant="primary">Save</Button>
       <Button :onClick="revertColors" variant="secondary">Revert</Button>
     </div>
+    <RecurringTasksSettings />
   </div>
 </template>
 
 <script>
 import colorpicker from '@/components/SettingsComponents/ColorPicker.vue';
 import Button from '@/components/GeneralComponents/Button.vue';
+import RecurringTasksSettings from '@/components/SettingsComponents/RecurringTasksSettings.vue';
 
 export default {
   name: 'Settings',
   components: {
     colorpicker,
     Button,
+    RecurringTasksSettings,
   },
   data() {
     return {
@@ -108,6 +111,10 @@ export default {
 .settings-root {
   background: var(--primaryColor);
   color: var(--primaryColor);
+  /* the page body doesn't scroll, so the settings page scrolls itself */
+  box-sizing: border-box;
+  height: calc(100vh - var(--app-topbar-height, 0px));
+  overflow-y: auto;
 }
 .ColorPickerContainer {
   margin-left: 1rem;

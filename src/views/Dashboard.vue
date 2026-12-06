@@ -100,6 +100,7 @@ import Pomodoro from '@/components/LearnComponents/Pomodoro.vue';
 import { getTodayDate, addDays, addMonths, weekDates, monthGridDates } from '../date.js'
 import { mapState } from 'vuex';
 import { getList, createList } from '../api.js';
+import { loadRules, loadLocal, applyRules, saveRules, recordCreated } from '../recurring.js';
 
 const DASHBOARD_LIST_STORAGE_PREFIX = 'dashboard-list-object:';
 const CALENDAR_VIEW_STORAGE_KEY = 'dashboard:calendarView';
@@ -157,6 +158,7 @@ export default {
       // default list the UI creates while loading can't overwrite the real saved lists.
       backendLoaded: {},  // date -> true once refreshFromBackend finished for it
       heldSaves: {},      // date -> list object waiting for the backend load
+      recurringSynced: false, // recurring-task rules fetched from the backend this visit (T-006)
       rangeLoadId: 0,
     };
   },
@@ -551,6 +553,23 @@ export default {
     async loadDateState(date) {
       this.hydrateFromLocalStorage(date);
       await this.refreshFromBackend(date);
+      await this.applyRecurringTasks(date);
+    },
+    // Add today's/future recurring-task instances to the day once its data has loaded (T-006).
+    async applyRecurringTasks(date) {
+      try {
+        // Sync with the backend once per visit; afterwards the local copy is always current
+        // (every save writes it), including rules created from the item editor meanwhile.
+        const state = this.recurringSynced ? loadLocal() : await loadRules(this.isAuthenticated);
+        this.recurringSynced = true;
+        if (date !== this.currentDate) return;
+        const { lists, created } = applyRules(this.dailyLists, date, state);
+        if (!created.length) return;
+        this.dailyLists = lists; // persisted (localStorage + backend) by the dailyLists watcher
+        await saveRules(recordCreated(state, created, date), this.isAuthenticated);
+      } catch (error) {
+        console.warn('Failed to apply recurring tasks:', error);
+      }
     },
   },
   mounted() {

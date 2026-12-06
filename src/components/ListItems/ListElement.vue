@@ -105,9 +105,9 @@
                   @select="handleRecurringSelect"
                 >
                   <template #trigger>
-                    <button class="recurring-btn">
+                    <button class="recurring-btn" data-testid="repeat-button">
                       <i class="fa-solid fa-repeat"></i>
-                      {{ editingTemp.recurringTask ? (editingTemp.recurringFrequency || 'recurring') : 'recurring?' }}
+                      {{ editingTemp.recurringTaskId ? `repeats ${repeatLabel(editingTemp.recurringFrequency)}` : 'repeat?' }}
                     </button>
                   </template>
                 </ContextMenu>
@@ -139,6 +139,7 @@ import { getTodayDate } from '../../date.js';
 import { mapState } from 'vuex';
 import { debounce } from 'lodash';
 import ContextMenu from '../ContextMenu.vue';
+import { upsertRule, loadRules, saveRules, recordCreated, weekdayBit } from '../../recurring.js';
 
 const debouncedEmitLists = debounce((emitFn) => {
   emitFn();
@@ -307,12 +308,18 @@ export default {
     incompleteItems() {
       return this.currentItems.filter((item) => !item.complete);
     },
+    // "Repeat" shortcut: creates a real recurring-task rule from this item (T-006).
+    // Rules are managed under Settings → Recurring tasks.
     recurringItems() {
-      return [
-        { label: 'Daily', value: 'daily' },
-        { label: 'Weekly', value: 'weekly' },
-        { label: 'Monthly', value: 'monthly' },
+      const items = [
+        { label: 'Repeat daily', value: 'daily' },
+        { label: 'Repeat weekly (this weekday)', value: 'weekly' },
+        { label: 'Repeat monthly (this day)', value: 'monthly' },
       ];
+      if (this.editingTemp && this.editingTemp.recurringTaskId) {
+        items.push({ label: 'Stop repeating', value: 'stop' });
+      }
+      return items;
     },
   },
   methods: {
@@ -994,11 +1001,53 @@ export default {
       this.editingIndex = null;
       this.editingTemp = null;
     },
-    handleRecurringSelect(item) {
+    repeatLabel(type) {
+      return { daily: 'daily', weekly: 'weekly', monthly: 'monthly', interval: 'every few days' }[type] || '';
+    },
+    async handleRecurringSelect(choice) {
       if (!this.editingTemp) return;
-      this.editingTemp.recurringTask = true;
-      this.editingTemp.recurringFrequency = item.value;
       this.editingTemp.showRecurringMenu = false;
+      const item = this.currentItems[this.editingIndex];
+      if (!item) return;
+      const isAuth = !!this.$store.state.isAuthenticated;
+
+      if (choice.value === 'stop') {
+        if (item.recurringTaskId) {
+          const state = await loadRules(isAuth);
+          const rule = state.rules.find((r) => r.id === item.recurringTaskId);
+          if (rule) await upsertRule({ ...rule, active: false }, isAuth);
+        }
+        delete item.recurringTaskId;
+        delete item.recurringDate;
+        this.editingTemp.recurringTaskId = null;
+        this.editingTemp.recurringFrequency = null;
+        this.editingTemp.recurringTask = false;
+        return;
+      }
+
+      const date = item.scheduledDate || this.initialDate;
+      const { rule, state } = await upsertRule({
+        text: (item.textString || '').trim() || 'Recurring task',
+        listTitle: this.currentList.title || 'Daily List',
+        color: item.color || this.currentList.color || null,
+        startTime: item.scheduledStartTime || item.scheduledTime || '',
+        durationMinutes: Number(item.taskTimeEstimate) || 30,
+        startDate: date,
+        endDate: null,
+        type: choice.value,
+        days: weekdayBit(date),
+        intervalDays: 1,
+        dayOfMonth: Number(date.slice(8, 10)),
+        active: true,
+      }, isAuth);
+      // This item is the rule's instance for its own day, so the day doesn't get a second copy.
+      await saveRules(recordCreated(state, [rule.id], date), isAuth);
+
+      item.recurringTaskId = rule.id;
+      item.recurringDate = date;
+      this.editingTemp.recurringTaskId = rule.id;
+      this.editingTemp.recurringFrequency = choice.value;
+      this.editingTemp.recurringTask = true; // triggers syncEditingItemFromEditor -> saveList
     },
 
     deleteItem(index) {
