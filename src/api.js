@@ -38,7 +38,9 @@ function validateToken() {
 //             recurringFrequency?: 'daily' | 'weekly' | 'monthly',
 //             dueDateCheckbox: boolean,
 //             dueDate: string | null,
-//             complete: boolean
+//             complete: boolean,
+//             status?: 'todo' | 'in-progress' | 'done'  // kanban column; `complete` wins
+//                                                       // (complete -> done), see KanbanBoard
 //           },
 //           ...
 //         ]

@@ -42,6 +42,10 @@
           :listsByDate="rangeLists"
           @select-date="openDay"
         />
+        <KanbanBoard
+          v-else-if="calendarView === 'board'"
+          v-model:lists="dailyLists"
+        />
         <MonthCalendar
           v-else-if="calendarView === 'month'"
           :anchorDate="currentDate"
@@ -88,6 +92,7 @@ import ListElement from '@/components/ListItems/ListElement.vue';
 import DailyCalendar from '@/components/CalendarComponents/DailyCalendar.vue';
 import WeekCalendar from '@/components/CalendarComponents/WeekCalendar.vue';
 import MonthCalendar from '@/components/CalendarComponents/MonthCalendar.vue';
+import KanbanBoard from '@/components/KanbanComponents/KanbanBoard.vue';
 import DateInput from '@/components/ListItems/DateInput.vue';
 import './cssViews/Dashboard.css';
 import MultiplayerToggle from '@/components/DashboardComponents/MultiplayerToggle.vue';
@@ -98,7 +103,7 @@ import { getList, createList } from '../api.js';
 
 const DASHBOARD_LIST_STORAGE_PREFIX = 'dashboard-list-object:';
 const CALENDAR_VIEW_STORAGE_KEY = 'dashboard:calendarView';
-const CALENDAR_VIEWS = ['day', 'week', 'month'];
+const CALENDAR_VIEWS = ['day', 'week', 'month', 'board'];
 const RANGE_FETCH_CONCURRENCY = 6;
 
 /** Map over items with at most `limit` promises in flight. */
@@ -123,6 +128,7 @@ export default {
     DailyCalendar,
     WeekCalendar,
     MonthCalendar,
+    KanbanBoard,
     DateInput,
     MultiplayerToggle,
   },
@@ -144,6 +150,7 @@ export default {
         { key: 'day', label: 'Day' },
         { key: 'week', label: 'Week' },
         { key: 'month', label: 'Month' },
+        { key: 'board', label: 'Board' },
       ],
       rangeLists: {},   // date -> lists, for the week/month views
       // Backend saves are held per date until that date's backend data has loaded, so the
@@ -234,6 +241,7 @@ export default {
       this.shiftPeriod(1);
     },
     shiftPeriod(direction) {
+      // (the board shows one day, so it moves by a day like the day view)
       if (this.calendarView === 'week') this.currentDate = addDays(this.currentDate, 7 * direction);
       else if (this.calendarView === 'month') this.currentDate = addMonths(this.currentDate, direction);
       else this.currentDate = addDays(this.currentDate, direction);
