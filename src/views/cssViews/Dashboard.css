@@ -45,7 +45,7 @@ html, body {
 /* Page container styling */
 .page-container {
   display: flex;
-  height: calc(100vh - 10vh); /* Take the full viewport height minus the top row height */
+  height: calc(100vh - 10vh - var(--app-topbar-height, 0px)); /* viewport minus the top row (and the mobile menu bar) */
   overflow: hidden;
 }
 
@@ -79,7 +79,7 @@ body {
   }
 
   .page-container {
-    height: calc(100vh - 10vh);
+    height: calc(100vh - 10vh - var(--app-topbar-height, 0px));
   }
 
   .lists-container {

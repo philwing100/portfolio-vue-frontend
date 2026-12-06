@@ -161,6 +161,11 @@ export default {
       if (isMobile.value) mobileOpen.value = false;
     };
 
+    // Pages that size themselves with vh subtract this (see Dashboard.css).
+    watch(isMobile, (mobile) => {
+      document.documentElement.style.setProperty('--app-topbar-height', mobile ? TOPBAR_HEIGHT + 'px' : '0px');
+    }, { immediate: true });
+
     // Any navigation closes the mobile drawer.
     watch(() => route.fullPath, () => { mobileOpen.value = false; });
 
