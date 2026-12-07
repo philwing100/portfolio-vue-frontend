@@ -4,7 +4,8 @@ import './views/cssViews/globals.css'; // default theme colours (overridden by s
 import store from './store';
 import router from './router';
 import axios from 'axios';
-import { startTokenRefreshTimer } from './axios';
+import { startTokenRefreshTimer, baseURL } from './axios';
+import { initNativeApp, notifyAppReady } from './native.js';
 
 axios.defaults.withCredentials = true;
 
@@ -18,4 +19,15 @@ app.use(router);
 store.dispatch('checkAuth').finally(() => {
 	app.mount('#app');
 	startTokenRefreshTimer();
+	// Android app only (no-ops on the web): the OTA updater keeps this bundle only if it gets this far,
+	// and login deep links (com.phillipring.portfolio://auth?code=...) are handled here.
+	notifyAppReady();
+	initNativeApp({
+		exchange: async (code, verifier) => (await axios.post(`${baseURL}/auth/app/exchange`, { code, verifier }, { withCredentials: false })).data.token,
+		onToken: async (token) => {
+			store.commit('SET_TOKEN', token);
+			await store.dispatch('checkAuth');
+			router.push('/');
+		},
+	});
 });

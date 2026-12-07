@@ -15,11 +15,9 @@
 
 <script>
 import axios from 'axios';
+import { baseURL } from '../axios';
 
-const API_URL =
-  window.location.hostname === "localhost"
-    ? "http://localhost:3000"
-    : "https://portfolio-backend-pi-liart.vercel.app";
+const API_URL = baseURL.replace(/\/api$/, '');
 
 export default {
     data() {

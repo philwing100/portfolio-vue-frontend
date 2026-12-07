@@ -97,7 +97,11 @@ export default {
     async connect() {
       this.busy = true;
       try {
-        await startGoogleConnect();
+        // true = Android app: consent ran in the system browser, which is closed now.
+        if (await startGoogleConnect()) {
+          this.busy = false;
+          await this.refresh();
+        }
       } catch (e) {
         this.notice = { kind: 'error', text: connectErrorMessage() };
         this.busy = false;

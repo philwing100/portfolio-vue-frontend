@@ -1,6 +1,7 @@
 // Google Calendar connection API (shared foundation for T-009 / T-010).
 // Tokens stay on the backend; the frontend only sees status and settings.
 import { instance as axios } from './axios';
+import { isNative, openInSystemBrowser } from './native.js';
 
 /** { connected, status: 'connected'|'revoked'|null, email, scopes, connectedAt, settings } */
 export async function getGoogleStatus() {
@@ -8,10 +9,19 @@ export async function getGoogleStatus() {
   return data;
 }
 
-/** Start the consent flow: the backend returns Google's consent URL and the page navigates there. */
+/**
+ * Start the consent flow: the backend returns Google's consent URL and the page navigates there.
+ * In the Android app the consent page opens in the system browser instead (Google blocks it in the
+ * app's WebView); resolves to true once that browser is closed, so the caller can reload the status.
+ */
 export async function startGoogleConnect() {
   const { data } = await axios.post('/google-calendar/connect');
+  if (isNative()) {
+    await openInSystemBrowser(data.url);
+    return true;
+  }
   window.location.assign(data.url);
+  return false;
 }
 
 export async function disconnectGoogle() {
