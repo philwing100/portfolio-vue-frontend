@@ -14,3 +14,10 @@ npx playwright test e2e/sidebar.spec.js --headed
   `login(opts)` (store a token before the app boots), `makeToken({ iat, exp })`, `ymd(date)`.
 
 Backend API tests live in the backend repo (`npm test` there).
+
+Google Calendar import (T-009): `e2e/support/mock-gcal-import.js` exports a `test` with a `gcal` fixture
+(fake `/google-calendar/import/*` endpoints: set `gcal.events`, `stale`, `lastError`, `latencyMs`,
+`failStatus`, `syncResult`; inspect `gcal.eventCalls` / `gcal.syncCalls`) plus `timedEvent` / `allDayEvent`
+builders. It also answers `https://calendar.google.com/**` locally so clicking an event never leaves the machine.
+Tests that move time use `page.clock.install({ time })` + `runFor`, not `setFixedTime` (lodash debounce
+never fires under a frozen `Date.now`).

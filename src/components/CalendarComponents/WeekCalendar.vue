@@ -23,15 +23,17 @@
       <div v-if="hasUntimed" class="week-row all-day">
         <div class="time-gutter label">All day</div>
         <div v-for="day in columns" :key="day.date" class="all-day-cell" :data-date="day.date">
-          <div
+          <component
+            :is="item.google && item.htmlLink ? 'a' : 'div'"
             v-for="item in day.untimed"
             :key="item.key"
+            v-bind="itemAttrs(item)"
             class="week-event untimed"
-            :class="{ 'event-complete': item.complete }"
-            :style="{ backgroundColor: item.color }"
-            :title="item.text"
-            data-testid="week-event"
-          >{{ item.text }}</div>
+            :class="{ 'event-complete': item.complete, 'gcal-event': item.google }"
+            :style="item.google ? googleBlockStyle(item.color) : { backgroundColor: item.color }"
+            :title="item.title || item.text"
+            @click="item.google && $event.stopPropagation()"
+          ><span v-if="item.google" class="gcal-mark" aria-hidden="true">G</span>{{ item.text }}</component>
         </div>
       </div>
 
@@ -51,20 +53,22 @@
             :data-date="day.date"
           >
             <div v-for="h in 24" :key="h" class="hour-line" :style="{ top: (h - 1) * hourHeight + 'px' }"></div>
-            <div
+            <component
+              :is="item.google && item.htmlLink ? 'a' : 'div'"
               v-for="item in day.timed"
               :key="item.key"
+              v-bind="itemAttrs(item)"
               class="week-event"
-              :class="{ 'event-complete': item.complete }"
+              :class="{ 'event-complete': item.complete, 'gcal-event': item.google, 'gcal-short': item.google && item.end - item.start < 45 }"
               :style="eventStyle(item)"
-              :title="`${item.timeLabel} ${item.text}`"
-              data-testid="week-event"
+              :title="item.title || `${item.timeLabel} ${item.text}`"
               :data-start="item.start"
-              @click="$emit('select-date', day.date)"
+              @click="onTimedClick(item, day.date, $event)"
             >
+              <span v-if="item.google" class="gcal-mark" aria-hidden="true">G</span>
               <span class="event-time">{{ item.timeLabel }}</span>
               <span class="event-text">{{ item.text }}</span>
-            </div>
+            </component>
           </div>
         </div>
       </div>
@@ -75,12 +79,14 @@
 <script>
 import { describeDate, getTodayDate } from '../../date.js';
 import { itemsByDate, layoutLanes } from './calendarItems.js';
+import { mergeDayItems, googleBlockStyle } from './googleCalendarItems.js';
 
 export default {
   name: 'WeekCalendar',
   props: {
     dates: { type: Array, required: true },          // 7 YYYY-MM-DD strings (Mon–Sun)
     listsByDate: { type: Object, required: true },   // date -> lists
+    googleItems: { type: Object, default: () => ({}) }, // date -> read-only Google items (T-009)
   },
   emits: ['select-date'],
   data() {
@@ -91,7 +97,7 @@ export default {
       const byDate = itemsByDate(this.listsByDate, this.dates);
       return this.dates.map((date) => {
         const { weekday, day } = describeDate(date);
-        const items = byDate[date] || [];
+        const items = mergeDayItems(byDate[date], this.googleItems[date]);
         return {
           date, weekday, day,
           timed: layoutLanes(items),
@@ -104,6 +110,18 @@ export default {
     },
   },
   methods: {
+    googleBlockStyle,
+    // Google items are links to the event in Google Calendar (new tab); tasks are plain blocks.
+    itemAttrs(item) {
+      if (!item.google) return { 'data-testid': 'week-event' };
+      const attrs = { 'data-testid': 'gcal-event', 'data-google': 'true', draggable: 'false' };
+      if (item.htmlLink) Object.assign(attrs, { href: item.htmlLink, target: '_blank', rel: 'noopener noreferrer' });
+      return attrs;
+    },
+    onTimedClick(item, date, event) {
+      if (item.google) { event.stopPropagation(); return; } // the link opens Google Calendar
+      this.$emit('select-date', date);
+    },
     hourLabel(h) {
       if (h === 0) return '12am';
       if (h === 12) return '12pm';
@@ -118,7 +136,7 @@ export default {
         height: `${height}px`,
         left: `calc(${item.lane * width}% + 1px)`,
         width: `calc(${width}% - 2px)`,
-        backgroundColor: item.color,
+        ...(item.google ? googleBlockStyle(item.color) : { backgroundColor: item.color }),
       };
     },
     scrollToMorning() {
@@ -241,6 +259,29 @@ export default {
   text-overflow: ellipsis;
 }
 .week-event .event-time { font-weight: 600; margin-right: 0.25rem; }
+/* Google Calendar events (T-009): tinted with the Google colour, read-only links */
+.week-event.gcal-event {
+  display: block;
+  color: var(--accentColor);
+  text-decoration: none;
+  box-shadow: none;
+}
+.week-event.gcal-event:hover { filter: brightness(1.25); }
+.week-event.gcal-event:not(.untimed) .gcal-mark { float: right; margin: 1px 0 0 0.15rem; }
+.week-event.gcal-short { white-space: nowrap; text-overflow: ellipsis; }
+.gcal-mark {
+  display: inline-block;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 0.85rem;
+  width: 0.85rem;
+  text-align: center;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.85);
+  color: #1a73e8;
+  margin-right: 0.2rem;
+  vertical-align: 1px;
+}
 .event-complete {
   opacity: 0.55;
   text-decoration: line-through;

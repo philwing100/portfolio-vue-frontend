@@ -40,6 +40,7 @@
           v-if="calendarView === 'week'"
           :dates="rangeDates"
           :listsByDate="rangeLists"
+          :googleItems="googleItems"
           @select-date="openDay"
         />
         <KanbanBoard
@@ -52,12 +53,13 @@
           :dates="rangeDates"
           :listsByDate="rangeLists"
           :maxVisible="isMobile ? 2 : 3"
+          :googleItems="googleItems"
           @select-date="openDay"
         />
 
         <!-- Desktop / tablet: show calendar and list side by side -->
         <template v-else-if="!isMobile">
-          <DailyCalendar v-model:lists="dailyLists" :date="currentDate" />
+          <DailyCalendar v-model:lists="dailyLists" :date="currentDate" :googleItems="googleItems[currentDate]" />
           <ListElement
             listName="Daily List"
             v-model="dailyLists"
@@ -71,6 +73,7 @@
             v-if="activeMobileView === 'calendar'"
             v-model:lists="dailyLists"
             :date="currentDate"
+            :googleItems="googleItems[currentDate]"
           />
           <ListElement
             v-else
@@ -101,6 +104,7 @@ import { getTodayDate, addDays, addMonths, weekDates, monthGridDates } from '../
 import { mapState } from 'vuex';
 import { getList, createList } from '../api.js';
 import { loadRules, loadLocal, applyRules, saveRules, recordCreated } from '../recurring.js';
+import { googleEventsMixin } from '../googleCalendarEvents.js'; // T-009: Google events (googleItems)
 
 const DASHBOARD_LIST_STORAGE_PREFIX = 'dashboard-list-object:';
 const CALENDAR_VIEW_STORAGE_KEY = 'dashboard:calendarView';
@@ -123,6 +127,7 @@ async function mapLimit(items, limit, fn) {
 
 export default {
   name: 'DashboardWorld',
+  mixins: [googleEventsMixin],
   components: {
     Pomodoro,
     ListElement,
