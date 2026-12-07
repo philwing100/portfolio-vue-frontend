@@ -1,5 +1,5 @@
 {
   "versionCode": 1,
   "versionName": "1.0.0",
-  "fingerprint": "pending: run `npm run native:bump` after `npx cap add android`"
+  "fingerprint": "1c4e1cbf6d94a1bbb26d76a62982794249d880b99c09a86f6eb6d73c51b0bb10"
 }
