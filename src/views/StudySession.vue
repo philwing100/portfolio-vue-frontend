@@ -24,7 +24,8 @@
     </div>
 
     <!-- ── Active session ─────────────────────────────────── -->
-    <template v-else>
+    <!-- (no card = opened without a session: created() is already redirecting to /study) -->
+    <template v-else-if="currentCard">
       <!-- Header -->
       <div class="session-header">
         <button class="btn-ghost" @click="$router.push('/study')">✕ End</button>

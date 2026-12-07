@@ -35,7 +35,6 @@ const store = createStore({
   actions: {
     async checkAuth({ commit }) {
       const token = localStorage.getItem('token');
-      console.log('token: ' + token);
       if (token) {
         try {
           const response = await axios.get('/auth/check-auth', {
@@ -61,12 +60,12 @@ const store = createStore({
         urlParams.get('access_token') ||
         urlParams.get('accessToken');  // Get the JWT token from the URL
 
-      console.log(token);
-
       if (token) {
         commit('SET_TOKEN', token);  // Save the token in Vuex state and localStorage
         window.location.href = window.location.origin;
-      } else {
+      } else if (urlParams.toString()) {
+        // Only worth a warning when we came back from Google with parameters but no token;
+        // a plain visit to /login has no query at all (T-024).
         console.warn('Token not found in the URL after Google login');
       }
     },

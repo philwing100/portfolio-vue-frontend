@@ -6,7 +6,6 @@ import store from './store'; // Import the Vuex store to access sessionId and ot
 function validateToken() {
   const { token } = store.state;
   if (!token) {
-    console.log(token);
     throw new Error('No token ID found. User may not be authenticated.');
   }else{
     axios.defaults.headers.common['authorization'] = `${token}`;
