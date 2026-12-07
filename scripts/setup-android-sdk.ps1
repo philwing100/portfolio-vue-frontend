@@ -1,7 +1,7 @@
 # One-time Android SDK setup on D: for building the Android app (T-023), without Android Studio.
 #   powershell -ExecutionPolicy Bypass -File scripts\setup-android-sdk.ps1
-# Installs the command-line tools, platform-tools (adb), the Android 37 platform and build-tools into
-# D:\Dev\tools\android-sdk, keeps Gradle's cache on D:, and sets ANDROID_HOME / GRADLE_USER_HOME for
+# Installs the command-line tools and platform-tools (adb) into D:\Dev\tools\android-sdk (the first Gradle
+# build downloads the platform and build-tools the Android Gradle plugin wants), keeps Gradle's cache on D:, and sets ANDROID_HOME / GRADLE_USER_HOME for
 # your user. You must accept the SDK licenses when sdkmanager asks. JDK 21 is already installed (JAVA_HOME).
 $ErrorActionPreference = 'Stop'
 $sdk = 'D:\Dev\tools\android-sdk'
@@ -32,7 +32,7 @@ $env:ANDROID_HOME = $sdk
 $env:GRADLE_USER_HOME = $gradleHome
 $sdkmanager = "$latest\bin\sdkmanager.bat"
 & $sdkmanager --sdk_root=$sdk --licenses
-& $sdkmanager --sdk_root=$sdk 'platform-tools' 'platforms;android-37.0' 'build-tools;37.0.0'
+& $sdkmanager --sdk_root=$sdk 'platform-tools'
 
 [Environment]::SetEnvironmentVariable('ANDROID_HOME', $sdk, 'User')
 [Environment]::SetEnvironmentVariable('GRADLE_USER_HOME', $gradleHome, 'User')

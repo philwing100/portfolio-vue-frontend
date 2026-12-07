@@ -12,7 +12,7 @@
 //     Vercel runs the same `npm run build`, so pushing to main publishes the OTA bundle to the app.
 //  3. Native guard: android/ / capacitor.config.json / plugin versions changed without `npm run native:bump` -> fail
 //  4. Native build, only when the native fingerprint differs from the last APK this script built (or --native):
-//     `cap sync android` + gradlew assembleDebug (assembleRelease when android/keystore.properties exists)
+//     `cap sync android` (scripts/cap-sync.js, without dist/ota) + gradlew assembleDebug (assembleRelease when android/keystore.properties exists)
 //  5. Delivery: `adb install -r` + launch, when `adb devices` lists a device (USB or Wireless debugging)
 //
 // Needs for native steps: Node >= 24 for the Capacitor CLI (or CAP_NODE=<path to node.exe>), JAVA_HOME (JDK 21),
@@ -22,6 +22,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
+const { capNode } = require('./cap-sync');
 const { readZip } = require('./lib/zip');
 const nativeVersion = require('./native-version');
 
@@ -56,11 +57,6 @@ function summary() {
 const readState = () => { try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch (e) { return {}; } };
 const writeState = (s) => { fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true }); fs.writeFileSync(STATE_FILE, JSON.stringify(s, null, 2)); };
 
-function capNode() {
-  if (Number(process.versions.node.split('.')[0]) >= 24) return process.execPath;
-  if (process.env.CAP_NODE && fs.existsSync(process.env.CAP_NODE)) return process.env.CAP_NODE;
-  return null;
-}
 
 function adbPath() {
   const home = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
@@ -108,10 +104,12 @@ else if (!capNode()) skip('Android build', `Capacitor CLI needs Node >= 24 (this
 else if (!process.env.JAVA_HOME) skip('Android build', 'JAVA_HOME not set (JDK 21)');
 else if (!(process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT)) skip('Android build', 'ANDROID_HOME not set');
 else {
-  run('cap sync android', capNode(), [path.join('node_modules', '@capacitor', 'cli', 'bin', 'capacitor'), 'sync', 'android'], { shell: false });
+  run('cap sync android', capNode(), [path.join('scripts', 'cap-sync.js')], { shell: false });
   const release = fs.existsSync(path.join(ROOT, 'android', 'keystore.properties'));
   const task = release ? 'assembleRelease' : 'assembleDebug';
-  run(`Gradle ${task}`, win ? 'gradlew.bat' : './gradlew', [task, '--console=plain'], { cwd: path.join(ROOT, 'android') });
+  // Absolute path: cmd.exe skips the current directory when NoDefaultCurrentDirectoryInExePath is set.
+  const gradlew = path.join(ROOT, 'android', win ? 'gradlew.bat' : 'gradlew');
+  run(`Gradle ${task}`, gradlew, [task, '--console=plain'], { cwd: path.join(ROOT, 'android') });
   const variant = release ? 'release' : 'debug';
   apk = path.join(ROOT, 'android', 'app', 'build', 'outputs', 'apk', variant, `app-${variant}.apk`);
   writeState({ ...state, lastNativeFingerprint: fingerprint, lastApk: apk, builtAt: new Date().toISOString() });

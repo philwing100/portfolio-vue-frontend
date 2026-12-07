@@ -79,8 +79,8 @@ src/ (Vue) ──npm run build──► dist/ ──cap sync──► android/ �
 
 - **Node >= 24** for the Capacitor CLI (`engines` is 26.x; the web build and tests also run on 22). With an older
   system Node, put a newer one first on `PATH` or set `CAP_NODE=<path to node.exe>` for `npm run ci` / `android:dev`.
-- **JDK 21** (`JAVA_HOME`) and the **Android SDK** (`ANDROID_HOME`, with `platform-tools`, `platforms;android-37`,
-  `build-tools`). Keep the SDK on D:: `powershell -ExecutionPolicy Bypass -File scripts\setup-android-sdk.ps1` installs it
+- **JDK 21** (`JAVA_HOME`) and the **Android SDK** (`ANDROID_HOME`, with `platform-tools` and accepted licenses; the
+  first Gradle build downloads the android-37 platform and the build-tools it needs). Keep the SDK on D:: `powershell -ExecutionPolicy Bypass -File scripts\setup-android-sdk.ps1` installs it
   into `D:\Dev\tools\android-sdk` without Android Studio (asks you to accept the SDK licenses) and keeps Gradle's
   cache in `D:\Dev\.gradle`. Android Studio works too (`npm run android:open`).
 
@@ -89,7 +89,7 @@ src/ (Vue) ──npm run build──► dist/ ──cap sync──► android/ �
 | Command | What |
 |---|---|
 | `npm run android:add` | One time: `cap add android`, apply this app's patches (`scripts/android-patch.js`), record the native fingerprint |
-| `npm run android:sync` | Build the web app and copy it + plugins into `android/` |
+| `npm run android:sync` | Build the web app and copy it + plugins into `android/` (`scripts/cap-sync.js`; `dist/ota/` stays out of the APK) |
 | `npm run android:open` | Open `android/` in Android Studio |
 | `npm run android:run` | Sync and run on a connected phone / emulator |
 | `npm run android:dev` | Live reload on the phone: the app loads `http://<PC LAN IP>:8080`; start the backend too (`npm run dev` there). Phone and PC on the same Wi-Fi |
@@ -124,7 +124,7 @@ The code only works with the PKCE verifier the app kept, so another app catching
 1. Playwright suite (`--skip-e2e` to skip)
 2. `npm run build` + OTA bundle check (reads the zip back, checks checksum and layout)
 3. Native guard (`native-version.json` fingerprint)
-4. APK when the native layer changed since the last APK this script built, or with `--native`: `cap sync android` +
+4. APK when the native layer changed since the last APK this script built, or with `--native`: `cap sync android` (without `dist/ota/`) +
    `gradlew assembleDebug` (`assembleRelease` when `android/keystore.properties` exists)
 5. `adb install -r` + launch when `adb devices` lists a phone (USB, or Wireless debugging + `adb connect`); `--no-install` to skip
 

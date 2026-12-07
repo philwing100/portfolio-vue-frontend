@@ -10,7 +10,7 @@
     "test:e2e": "playwright test",
     "ci": "node scripts/ci-local.js",
     "android:add": "cap add android && node scripts/android-patch.js && node scripts/native-version.js record",
-    "android:sync": "vue-cli-service build && cap sync android",
+    "android:sync": "vue-cli-service build && node scripts/cap-sync.js",
     "android:open": "cap open android",
     "android:run": "npm run android:sync && cap run android",
     "android:dev": "node scripts/android-dev.js",
