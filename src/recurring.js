@@ -24,6 +24,7 @@
 
 import { getList, createList } from './api.js';
 import { getTodayDate, addDays } from './date.js';
+import { newItemId } from './itemIds.js';
 
 export const RULES_PARENT_PAGE = 'recurring-tasks';
 export const RULES_DATE = '2000-01-01';
@@ -142,6 +143,7 @@ export function buildInstance(rule, ymd) {
   const duration = Math.max(5, Number(rule.durationMinutes) || 30);
   const start = rule.startTime || '';
   return {
+    itemId: newItemId(),
     textString: rule.text,
     scheduledCheckbox: !!start,
     scheduledDate: ymd,
