@@ -91,7 +91,6 @@ export default {
       const section = this.$refs[`section-${index}`][0];
       if (section) {
         section.scrollIntoView({ behavior: 'smooth' });
-        console.log("Active " + this.activeSection);
 
         // Set a delay after the animation to prevent accepting new inputs too soon
         setTimeout(() => {

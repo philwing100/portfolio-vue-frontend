@@ -61,10 +61,8 @@ export default {
     if (saved) {
       this.tempColors = { ...saved };
       this.initialColors = { ...saved };
-      console.log('Loaded colors from localStorage:', this.tempColors);
     } else {
       this.tempColors = { ...this.initialColors };
-      console.log('Using initial colors:', this.tempColors);
     }
   },
   watch: {
@@ -113,7 +111,7 @@ export default {
 <style scoped>
 .settings-root {
   background: var(--primaryColor);
-  color: var(--primaryColor);
+  color: var(--accentColor); /* was --primaryColor: the "Select Site Themes" heading was invisible (T-024) */
   /* the page body doesn't scroll, so the settings page scrolls itself */
   box-sizing: border-box;
   height: calc(100vh - var(--app-topbar-height, 0px));

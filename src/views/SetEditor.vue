@@ -167,6 +167,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { flashcardApi, normalizeSet } from '@/api/flashcards';
 import session from '@/studySession.js';
 import { buildSession, reviewCard } from '@/anki';
+import { defaultStudyData } from '@/studyDefaults.js';
 
 const TABS = [
   { label: 'Cards',           slotName: 'cards' },
@@ -192,6 +193,10 @@ const emptySet = () => ({
 
 let nextTmpId = -1;
 const newCard = () => ({ id: nextTmpId--, front: '', back: '', anki: null });
+// Cards added in the editor have negative numeric temp ids; saved ones have backend UUID strings
+// (or positive numbers locally). `id > 0` is false for a UUID, which made every saved card look
+// removed: editing a logged-in deck deleted all its cards (T-022 bug 1, fixed in T-024).
+const isNewCard = (c) => typeof c.id === 'number' && c.id < 0;
 
 function parseDelim(str) {
   return str.replace(/\\t/g, '\t').replace(/\\n/g, '\n');
@@ -260,13 +265,24 @@ export default {
     // New-set flow only: inherit folder from ?folderId= query (set by Study.vue when inside a folder)
     if (!this.isEdit) {
       const q = this.$route.query.folderId;
-      if (q != null && q !== '') this.local.folderId = q;
+      if (q != null && q !== '') this.local.folderId = this._folderIdFromQuery(q);
       return;
     }
     await this.loadSet();
   },
 
   methods: {
+    // The query gives a string ("1"); locally saved folders have numeric ids (1). Use the matching
+    // folder's own id so the new set shows up in that folder (T-024).
+    _folderIdFromQuery(q) {
+      let folders = this.allFolders;
+      if (!folders.length) {
+        try { folders = (JSON.parse(localStorage.getItem(LS_KEY) || 'null') || defaultStudyData()).folders || []; } catch { folders = []; }
+      }
+      const match = folders.find(f => String(f.id) === String(q));
+      return match ? match.id : q;
+    },
+
     async loadSet() {
       if (!this.isEdit) return;
 
@@ -287,7 +303,13 @@ export default {
       }
 
       // Offline / unauthenticated fallback — use whatever is in the store
-      const set = this.allSets.find(s => s.id === this.setId);
+      // (the store is empty after a reload straight onto this page, so fall back to localStorage;
+      // the route id is a string, local ids are numbers: T-024)
+      let sets = this.allSets;
+      if (!sets.length) {
+        try { sets = (JSON.parse(localStorage.getItem(LS_KEY) || 'null') || defaultStudyData()).sets || []; } catch { sets = []; }
+      }
+      const set = sets.find(s => String(s.id) === String(this.setId));
       if (!set) { this.$router.push('/study'); return; }
       this.local         = { ...set, options: { ...set.options }, cards: (set.cards || []).map(c => ({ ...c })) };
       this.originalCards = (set.cards || []).map(c => ({ ...c }));
@@ -395,14 +417,14 @@ export default {
         await flashcardApi.updateSet(set.id, set);
 
         const origIds = new Set(this.originalCards.map(c => c.id));
-        const currIds = new Set(set.cards.filter(c => c.id > 0).map(c => c.id));
+        const currIds = new Set(set.cards.filter(c => !isNewCard(c)).map(c => c.id));
 
         // Delete removed cards
         const removed = this.originalCards.filter(c => !currIds.has(c.id));
         await Promise.all(removed.map(c => flashcardApi.deleteCard(c.id).catch(() => {})));
 
         // Add new cards (negative tmp ids)
-        const newCards = set.cards.filter(c => c.id < 0);
+        const newCards = set.cards.filter(isNewCard);
         if (newCards.length) {
           const res = await flashcardApi.addCards(set.id, newCards);
           if (Array.isArray(res)) {
@@ -411,7 +433,7 @@ export default {
         }
 
         // Update changed existing cards
-        const changed = set.cards.filter(c => c.id > 0 && origIds.has(c.id) && this._cardChanged(c));
+        const changed = set.cards.filter(c => !isNewCard(c) && origIds.has(c.id) && this._cardChanged(c));
         await Promise.all(changed.map(c => flashcardApi.updateCard(c.id, c).catch(() => {})));
       }
     },
@@ -424,7 +446,7 @@ export default {
     _saveLocally(set, replaceId = null) {
       try {
         const raw  = localStorage.getItem(LS_KEY);
-        const data = raw ? JSON.parse(raw) : { folders: [], sets: [] };
+        const data = raw ? JSON.parse(raw) : defaultStudyData();
 
         const lookupId = replaceId ?? set.id;
         const idx = lookupId != null ? data.sets.findIndex(s => s.id === lookupId) : -1;
@@ -501,7 +523,7 @@ export default {
     async _deleteLocally(setId) {
       try {
         const raw  = localStorage.getItem(LS_KEY);
-        const data = raw ? JSON.parse(raw) : { folders: [], sets: [] };
+        const data = raw ? JSON.parse(raw) : defaultStudyData();
         data.sets  = data.sets.filter(s => s.id !== setId);
         localStorage.setItem(LS_KEY, JSON.stringify(data));
         this.$store.commit('SET_SETS', data.sets);

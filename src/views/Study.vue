@@ -155,34 +155,10 @@ import session       from '@/studySession.js';
 import { getDueCount, buildSession, reviewCard } from '@/anki';
 import { flashcardApi, normalizeSet, normalizeCard, flattenFolderTree, normalizeAnkiResponse } from '@/api/flashcards';
 import { loadSettings, saveSettings } from '@/studySettings.js';
+import { DEFAULT_FOLDERS, DEFAULT_SETS } from '@/studyDefaults.js';
 
 const LS_KEY        = 'study-data';
 const ANKI_INFO_KEY = 'study-anki-info-dismissed';
-
-const DEFAULT_FOLDERS = [
-  { id: 1, title: 'Languages',        color: '#4CAF50', parentFolderId: null },
-  { id: 2, title: 'Computer Science', color: '#2196F3', parentFolderId: null },
-];
-
-const DEFAULT_SETS = [
-  {
-    id: 1, title: 'Spanish Vocabulary', folderId: 1,
-    options: { newPerDay: 20, orderMode: 'random' },
-    cards: [
-      { id: 1, front: 'Hello',     back: 'Hola',    anki: null },
-      { id: 2, front: 'Goodbye',   back: 'Adiós',   anki: null },
-      { id: 3, front: 'Thank you', back: 'Gracias', anki: null },
-    ],
-  },
-  {
-    id: 2, title: 'Data Structures', folderId: 2,
-    options: { newPerDay: 10, orderMode: 'sequential' },
-    cards: [
-      { id: 1, front: 'Stack', back: 'LIFO — last in, first out',  anki: null },
-      { id: 2, front: 'Queue', back: 'FIFO — first in, first out', anki: null },
-    ],
-  },
-];
 
 export default {
   name: 'StudyPage',
@@ -214,21 +190,29 @@ export default {
   computed: {
     isAuthenticated() { return this.$store.state.isAuthenticated; },
 
+    // The route gives the folder id as a string ("1"), but locally saved folders have numeric
+    // ids (1), so compare as strings and use the stored folder's own id from here on (T-024).
+    scopeFolderId() {
+      if (this.folderId == null) return null;
+      const folder = this.folders.find(f => String(f.id) === String(this.folderId));
+      return folder ? folder.id : this.folderId;
+    },
+
     currentFolder() {
       return this.folderId
-        ? this.folders.find(f => f.id === this.folderId) ?? null
+        ? this.folders.find(f => f.id === this.scopeFolderId) ?? null
         : null;
     },
 
     visibleFolders() {
       return this.folderId
-        ? this.folders.filter(f => f.parentFolderId === this.folderId)
+        ? this.folders.filter(f => f.parentFolderId === this.scopeFolderId)
         : this.folders.filter(f => f.parentFolderId == null);
     },
 
     visibleSets() {
       return this.folderId
-        ? this.sets.filter(s => s.folderId === this.folderId)
+        ? this.sets.filter(s => s.folderId === this.scopeFolderId)
         : this.sets.filter(s => s.folderId == null);
     },
 
@@ -333,7 +317,7 @@ export default {
         const view = await flashcardApi.getFolderView(this.folderId ?? 'root');
         const directSets = Array.isArray(view?.sets) ? view.sets.map(normalizeSet) : [];
         // Merge: replace any sets for this scope, keep sets from other scopes cached
-        const scope = this.folderId ?? null;
+        const scope = this.scopeFolderId;
         const otherScopeSets = this.sets.filter(s => (s.folderId ?? null) !== scope);
         this.sets = [...otherScopeSets, ...directSets];
         this.$store.commit('SET_SETS', this.sets);
@@ -363,7 +347,7 @@ export default {
 
     getFolderPath() {
       const path = [];
-      let current = this.folderId;
+      let current = this.scopeFolderId;
       while (current) {
         const folder = this.folders.find(f => f.id === current);
         if (!folder) break;
@@ -569,7 +553,7 @@ export default {
 
     openFolderModal(folder) {
       if (!folder && this.folderId) {
-        folder = { id: null, title: '', color: '#4CAF50', parentFolderId: this.folderId };
+        folder = { id: null, title: '', color: '#4CAF50', parentFolderId: this.scopeFolderId };
       }
       this.selectedFolder  = folder;
       this.showFolderModal = true;
