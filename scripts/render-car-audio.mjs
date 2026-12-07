@@ -12,7 +12,8 @@
 //                          page as audible, T-015 FINDINGS section 1); loop it with <audio loop>
 //   manifest.json          what was rendered: texts, durations, sizes, voice, model
 //
-// Needs: kokoro-js (a dependency of this repo) and ffmpeg on PATH (libmp3lame).
+// Needs: kokoro-js and ffmpeg on PATH (libmp3lame). kokoro-js is not a dependency of this repo
+// (its Node-only packages break the Vercel install): `npm i --no-save kokoro-js@1.2.1` first.
 // The Kokoro model (~310 MB fp32) is downloaded on first use into transformers.js's cache
 // (node_modules/@huggingface/transformers/.cache). To reuse an existing download, pass
 // --cache-dir, e.g. D:\Dev\spikes\T-015-tts\node_modules\@huggingface\transformers\.cache.

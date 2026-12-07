@@ -1,12 +1,15 @@
 // T-018: Kokoro-82M text-to-speech in the browser (kokoro-js, Apache-2.0).
-// kokoro-js (+ transformers.js / onnxruntime-web) is loaded with a dynamic import, so it is a
-// separate chunk fetched only when "Prepare car audio" runs. The model (~310 MB fp32) is
+// kokoro-js's browser build (it bundles transformers.js; onnxruntime-web's .wasm comes from the
+// same CDN) is imported from jsdelivr at runtime, only when "Prepare car audio" runs. It is not an
+// npm dependency: the npm package pulls in Node-only onnxruntime-node and sharp (~208 MB), whose
+// install script fails on Vercel (CUDA binary download 404), and none of that runs in the browser. The model (~310 MB fp32) is
 // downloaded from Hugging Face on first use and cached by the browser.
 //
 // Test seam: if window.__carAudioRenderer is set ({ device, render(text, voice) }), it is used
 // instead and nothing is downloaded (e2e tests).
 
 export const MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX';
+export const KOKORO_URL = 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js';
 export const DEFAULT_VOICE = 'af_heart';
 
 // English Kokoro voices offered in the UI (a subset of the 54; af_heart is the best rated).
@@ -48,7 +51,7 @@ export async function loadRenderer({ onProgress, device } = {}) {
   if (cached && cached.device === want) return cached.promise;
 
   const load = async (dev) => {
-    const { KokoroTTS } = await import(/* webpackChunkName: "kokoro-tts" */ 'kokoro-js');
+    const { KokoroTTS } = await import(/* webpackIgnore: true */ KOKORO_URL);
     const tts = await KokoroTTS.from_pretrained(MODEL_ID, { dtype: 'fp32', device: dev, progress_callback: onProgress });
     return {
       device: dev,
