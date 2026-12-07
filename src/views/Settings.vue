@@ -22,18 +22,21 @@
       <Button :onClick="saveColors" variant="primary">Save</Button>
       <Button :onClick="revertColors" variant="secondary">Revert</Button>
     </div>
+    <TestingSettings />
   </div>
 </template>
 
 <script>
 import colorpicker from '@/components/SettingsComponents/ColorPicker.vue';
 import Button from '@/components/GeneralComponents/Button.vue';
+import TestingSettings from '@/components/SettingsComponents/TestingSettings.vue';
 
 export default {
   name: 'Settings',
   components: {
     colorpicker,
     Button,
+    TestingSettings,
   },
   data() {
     return {
