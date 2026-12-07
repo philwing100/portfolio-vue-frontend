@@ -6,6 +6,7 @@
 // - backend saves are debounced per date and held until that date's backend data has
 //   loaded, so a default/empty list created while loading can't overwrite it (T-007)
 // - recurring-task instances are added once the day has loaded (T-006)
+// - items get stable ids, and a host with `exportSync` is told about each backend save (T-010)
 //
 // The host component provides nothing extra; it gets `dailyLists`, `currentDate` and
 // `dayLoad` (a promise for the current day's load) plus the methods below.
@@ -14,6 +15,7 @@ import { mapState } from 'vuex';
 import { getTodayDate } from '../date.js';
 import { getList, createList } from '../api.js';
 import { loadRules, loadLocal, applyRules, saveRules, recordCreated } from '../recurring.js';
+import { ensureItemIds } from '../itemIds.js';
 
 export const DASHBOARD_LIST_STORAGE_PREFIX = 'dashboard-list-object:';
 const BACKEND_SAVE_DELAY_MS = 1500;
@@ -82,6 +84,7 @@ export default {
     dailyLists: {
       deep: true,
       handler() {
+        ensureItemIds(this.dailyLists); // stable ids for the Google Calendar export (T-010)
         if (this.currentDate) {
           this.persistDateState(this.currentDate);
         }
@@ -126,6 +129,7 @@ export default {
         try {
           await this.$store.dispatch('checkAuth');
           await createList(listObject);
+          if (this.exportSync) this.exportSync.notifySaved(date); // T-010 (the Dashboard's export sync)
           console.info('[dashboard] saved lists to backend (debounced)', {
             date,
             timestamp: listObject.timestamp,

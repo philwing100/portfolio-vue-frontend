@@ -3,7 +3,11 @@
 A Vue 3 productivity + portfolio web app combining task management, habit tracking, statistics, and a personal portfolio showcase.
 
 Backend code located at
-https://github.com/philwing100/portfolio-backend
+https://github.com/philwing100/portfolio-backend (local: `D:\Dev\portfolio-backend`).
+
+**How to connect to every service (backend API, Supabase, Google, Vercel, GitHub, local tools, test fakes): see `CONNECTORS.md` in the backend repo** (`D:\Dev\portfolio-backend\CONNECTORS.md`, [on GitHub](https://github.com/philwing100/portfolio-backend/blob/main/CONNECTORS.md)). Never print or commit secrets.
+
+Tickets/backlog: `D:\Dev\portfolio-tasks` (dashboard at http://127.0.0.1:4000). UI tests: `npm run test:e2e` (see Tests below).
 
 Read your caveman skill.
 ---
@@ -13,12 +17,13 @@ Read your caveman skill.
 | Layer | Technology |
 |-------|-----------|
 | Framework | Vue 3 + Vue Router 4 + Vuex 4 |
-| UI Library | Vuetify 3 (Material Design) |
+| UI | Plain Vue components and CSS (no UI library; Vuetify was installed but unused and removed in T-014) |
 | HTTP | Axios (with auth interceptors) |
 | Icons | FontAwesome 6 |
 | Drag-and-drop | vuedraggable |
-| Build | Webpack 5 via Vue CLI 5 |
-| Other | js-cookie, lodash, vue-color |
+| Build | Webpack 5 via Vue CLI 5 (maintenance mode), Node 26 (`engines`, `.nvmrc`) |
+| Other | lodash, vue-color |
+| Tests | Playwright (installed Microsoft Edge), fake backend in the browser |
 
 ---
 
@@ -33,6 +38,7 @@ src/
     HabitComponents/
     LearnComponents/   (Pomodoro, PiP)
     StatsComponents/
+    KanbanComponents/  (KanbanBoard)
     AboutMeComponents/
     SettingsComponents/
     SidebarComponents/
@@ -45,8 +51,13 @@ src/
   store.js         # Vuex store (user, token, isAuthenticated)
   api.js           # API helper functions
   axios.js         # Axios instance with JWT interceptor
-  date.js          # Date utility helpers
-  main.js          # App entry point
+  date.js          # Date utility helpers (UTC-safe)
+  recurring.js     # Recurring-task rules: matching, instances, storage (T-006)
+  googleCalendar.js # Google Calendar connection client (status/connect/disconnect/settings)
+  main.js          # App entry point (imports views/cssViews/globals.css, starts token refresh timer)
+e2e/               # Playwright UI tests (see e2e/README.md)
+  support/mock-api.js  # Fake backend (intercepts http://localhost:3000/api/**)
+  support/fixtures.js  # mockApi, login(), ymd()
 ```
 
 ---
@@ -61,7 +72,7 @@ src/
 | `/about-me` | AboutMe | No |
 | `/Streaks` | Habits | No |
 | `/Stats` | Stats | No |
-| `/settings` | Settings | No |
+| `/settings` | Settings (theme, recurring tasks, Google Calendar) | No |
 | `/projects/:slug` | ProjectDetail | No |
 | `/study` | Study (home) | No |
 | `/study/folder/:id` | Study (folder drill-down) | No |
@@ -80,11 +91,13 @@ state: { user, isAuthenticated, token }
 ```
 
 - `SET_USER` / `LOGOUT` / `SET_TOKEN` — mutations
-- `checkAuth()` — hits `/auth/check-auth` to validate token
+- `checkAuth()` — refreshes the token if it is a day old (`ensureFreshToken`), then hits `/auth/check-auth`; logs out only on 401/403 (offline keeps the decoded user)
 - `handleGoogleLogin()` — extracts JWT from URL params after OAuth redirect
 - `logout()` — calls `/auth/logout`, clears state + localStorage
 
 Token is persisted in `localStorage('token')` and injected by axios interceptor on every request.
+
+**Token refresh (`src/axios.js`, T-004):** sessions last 4 days and slide. `refreshToken()` (single-flight `POST /auth/refresh`, sends the current token too, so it works when the cross-site cookie is blocked); `ensureFreshToken()` refreshes once the token is ≥ 24 h old; `startTokenRefreshTimer()` checks hourly and when the tab becomes visible; the response interceptor refreshes once and retries on 401, logs out if that fails. Offline errors never log out.
 
 ---
 
@@ -104,7 +117,11 @@ Token is persisted in `localStorage('token')` and injected by axios interceptor 
 
 List payload shape: `{ parent_page, date, lists: [{ title, visible, color, items: [...] }] }`
 
-Item fields: `textString, scheduledDate, scheduledTime, scheduledStartTime, scheduledEndTime, taskTimeEstimate, recurringTask, recurringFrequency, dueDateCheckbox, dueDate, complete`
+Item fields: `textString, scheduledDate, scheduledTime, scheduledStartTime, scheduledEndTime, taskTimeEstimate, color, dueDateCheckbox, dueDate, complete`, plus `status` ('todo' | 'in-progress', kanban; `complete` wins) and `recurringTaskId`/`recurringDate` (instances of a recurring rule). `recurringTask`/`recurringFrequency` are legacy display fields.
+
+`parent_page` values: `dashboard` (one list object per day) and `recurring-tasks` (date `2000-01-01`: the recurring rules + ledger).
+
+**`src/googleCalendar.js`** — `getGoogleStatus()`, `startGoogleConnect()` (navigates to the consent URL from `POST /google-calendar/connect`), `disconnectGoogle()`, `saveGoogleSettings(section, value)`, `listGoogleCalendars()`. Google tokens never reach the frontend. Sync features: T-009 (Google events shown in the calendar views) and T-010 (scheduled tasks pushed to a "Portfolio tasks" Google calendar) — in progress on branches `gcal/import` / `gcal/export`.
 
 **`src/api/flashcards.js`** — Flashcard REST client (proper REST, not action-based):
 - `flashcardApi.getSets()` — GET `/flashcards/sets`
@@ -153,6 +170,9 @@ Edited via the Settings page with `vue-color` color pickers.
 | `dashboard:calendarView` | Dashboard view: `day` / `week` / `month` |
 | `board:view` | Board page view: `board` / `backlog` |
 | `backlog` | `{ items: [{ id, textString, createdAt }], updatedAt }` — backlog tasks (`src/backlog.js`) |
+| `sidebar:desktop` | `{ open, width }` desktop sidebar state (migrates legacy `isSideBarExtended`) |
+| `recurring-tasks` | `{ rules, ledger, updatedAt }` local copy of recurring-task rules |
+| `pomodoro_show_pip` | Pomodoro picture-in-picture preference |
 | `study-data` | `{ folders, sets }` — all flashcard data |
 
 ---
@@ -163,15 +183,20 @@ Edited via the Settings page with `vue-color` color pickers.
 
 **File:** `src/views/Dashboard.vue`
 
-The primary productivity page. Shows a 24-hour daily calendar alongside a task list for the selected date.
+The primary productivity page. A view switch (`Day` / `Week` / `Month` / `Board`, remembered in `dashboard:calendarView`; in the top bar on mobile) picks how the selected date/period is shown. `<<` / `>>` move by day, week or month.
 
 **Key components:**
 - `DailyCalendar.vue` — 24-hour timeline with draggable events, current-time indicator (red line), pixel-based time slot rendering
 - `ListElement.vue` — Task list with checkboxes, inline editing, drag-and-drop reordering
 - `Pomodoro.vue` — Work/break timer (50min work / 10min break default), circular SVG progress ring, supports PiP
 - `DateInput.vue` — Date picker to navigate between days
+- `WeekCalendar.vue` / `MonthCalendar.vue` (T-002) — Monday-start week grid (40 px/hour, all-day row) and 6-week month grid ("+N more"); clicking a day opens it. Fed by `calendarItems.js` (`itemsByDate`, `layoutLanes`). Range days load with at most 6 requests in parallel.
+- `KanbanComponents/KanbanBoard.vue` (T-003) — To do / In progress / Done columns for the day's items (drag or arrow buttons); writes `status`/`complete`.
+- Pomodoro shows only in the day view.
 
-**Data flow:** On mount, calls `getList({ parent_page: 'dashboard', date: today })`. Data saved back to backend on mutations. Cached in localStorage per date.
+**Data flow:** For each date: paint from `localStorage('dashboard-list-object:<date>')`, then `getList({ parent_page: 'dashboard', date })`. Saves go to localStorage immediately and to the backend debounced. **Saves for a date are held until that date's backend load has finished** (`backendLoaded`/`heldSaves`, T-007) so a device without the day cached can't save its default list over real data. After the load, recurring-task instances due that day are added (`applyRecurringTasks`, T-006).
+
+**`ListElement.vue` model sync (T-008):** it keeps its own copy of the lists and ignores only the exact echo of its own last emit (`lastEmitted`). Don't reintroduce a one-shot "internal update" flag: it dropped real data arriving in the same tick and caused blank lists to be saved over days.
 
 **Mobile:** `activeMobileView` toggle switches between calendar and list (not shown simultaneously on mobile).
 
@@ -238,13 +263,12 @@ The visual gives a memento-mori perspective on time.
 
 **File:** `src/views/Settings.vue`
 
-Theme color customization page.
+Theme colours, recurring tasks and the Google Calendar connection. The page scrolls itself (`height: calc(100vh - var(--app-topbar-height))`).
 
 **Key components:**
-- `ColorPicker.vue` — Wraps `vue-color` for primary, secondary, and accent color selection
-- `Button.vue` — Save/apply
-
-Changes update CSS variables on `:root` immediately and are persisted to `localStorage('siteColors')`.
+- `ColorPicker.vue` — Wraps `vue-color` for primary, secondary, and accent color selection; `Button.vue` — Save/apply. Changes update CSS variables on `:root` and persist to `localStorage('siteColors')`.
+- `RecurringTasksSettings.vue` (T-006) — create/edit/pause/delete rules: every day, weekly on chosen days (`DaysOfTheWeek`), every N days, monthly on a day (29–31 → last day of short months). Logic in `src/recurring.js`; rules saved via the lists API (`parent_page: 'recurring-tasks'`) + localStorage. Instances are added when a day (today or later) is opened; a ledger prevents duplicates and resurrecting deleted instances. The item editor's "repeat?" menu creates a rule from an item.
+- `GoogleCalendarSettings.vue` — Connect / Reconnect (revoked) / Disconnect Google Calendar; shows the result of the OAuth redirect (`?google=connected|error&reason=`); renders `GoogleCalendarImportSettings.vue` (T-009) and `GoogleCalendarExportSettings.vue` (T-010) when connected.
 
 ---
 
@@ -325,12 +349,13 @@ Detailed view for a specific portfolio project (e.g., GPU K-Means clustering). C
 - `getTodayDate()` → `YYYY-MM-DD`
 - `incrementDate(str)` / `decrementDate(str)` → shift by 1 day
 - `normalizeDate(datetimeStr)` → MySQL DATETIME → `YYYY-MM-DD`
+- `addDays`, `addMonths`, `startOfWeek` (Monday), `weekDates`, `monthGridDates` (42 days), `describeDate`, `timeToMinutes` ('9:30am' / '9:30 AM') — UTC-safe
 
 **Pomodoro PiP:**  
 Uses `DocumentPictureInPicture` browser API to float the timer in its own window. State synced via `BroadcastChannel` across tabs.
 
-**Sidebar:**  
-`src/components/SidebarComponents/SideBar.vue` — Collapsible nav. Width toggles: `0` / `11.25rem` (desktop), `16rem` (mobile). Controlled by `isMobile` + toggle state.
+**Sidebar (T-005):**  
+`src/components/SidebarComponents/SideBar.vue` — Desktop: hamburger toggle, 52 px icon rail when collapsed, 160–400 px when open with a drag/keyboard resizer (double-click resets to 180), saved in `sidebar:desktop`. Mobile: 52 px top bar with a menu button; the menu overlays the page, starts closed and closes on navigation, backdrop tap or Escape. Sets the CSS variable `--app-topbar-height` (52px on mobile, else 0) — use it in full-height layouts (`calc(100vh - var(--app-topbar-height, 0px))`). Theme variables come from `src/views/cssViews/globals.css` (imported in `main.js`).
 
 **`src/anki.js`:**
 - `RATINGS` — `[{ value, label, color }]` for Again/Hard/Good/Easy
@@ -345,3 +370,17 @@ Singleton that bridges `Study.vue` → `StudySession.vue`. `Study.vue` sets `ses
 
 **`src/components/UI.md`:**  
 Quick-reference for every reusable component — props, emits, and usage snippets.
+
+---
+
+## Tests
+
+- `npm run test:e2e` — Playwright UI tests in `e2e/*.spec.js`, run in the installed **Microsoft Edge** for two projects: `desktop` (1366×850) and `mobile` (Pixel 7). Some tests are desktop- or mobile-only (skipped on the other).
+- The backend is **faked in the browser** by `e2e/support/mock-api.js` (seed lists with `mockApi.setLists`, inspect `mockApi.calls()`/`requests`, `mockApi.on()` for custom endpoints, `mockApi.connectGoogle()`), so tests never need the real API or database.
+- Fixtures (`e2e/support/fixtures.js`): `mockApi`, `login(opts)`, `ymd(date)`.
+- The dev server is reused on :8080 or started; set `E2E_PORT` to use another port (required in git worktrees so they don't test another checkout's server).
+- Time: use `page.clock.install({ time })` when the code under test debounces with lodash (`setFixedTime` freezes `Date.now`, so `debounce` never fires); `setFixedTime` is fine otherwise.
+- Every fix/feature comes with tests; run the full suite before committing. Details: `e2e/README.md`.
+- `npm run lint` runs ESLint directly (the Vue CLI lint plugin isn't installed). It reports 27 pre-existing errors (single-word component names, `_`-prefixed keys, prop mutation in `Habit.vue`, unused components, a parse error in `LifeCalendar.vue`); none are from recent work.
+- `npm audit` lists dev-only findings in the Vue CLI dev server and `glob`. The production dependencies (`npm audit --omit=dev`) are clean. `overrides` in `package.json` pin patched versions of some build-tool dependencies. `/Stats` is taller than the viewport (known).
+

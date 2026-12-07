@@ -40,6 +40,7 @@
           v-if="calendarView === 'week'"
           :dates="rangeDates"
           :listsByDate="rangeLists"
+          :googleItems="googleItems"
           @select-date="openDay"
         />
         <MonthCalendar
@@ -48,12 +49,13 @@
           :dates="rangeDates"
           :listsByDate="rangeLists"
           :maxVisible="isMobile ? 2 : 3"
+          :googleItems="googleItems"
           @select-date="openDay"
         />
 
         <!-- Desktop / tablet: show calendar and list side by side -->
         <template v-else-if="!isMobile">
-          <DailyCalendar v-model:lists="dailyLists" :date="currentDate" />
+          <DailyCalendar v-model:lists="dailyLists" :date="currentDate" :googleItems="googleItems[currentDate]" />
           <ListElement
             listName="Daily List"
             v-model="dailyLists"
@@ -67,6 +69,7 @@
             v-if="activeMobileView === 'calendar'"
             v-model:lists="dailyLists"
             :date="currentDate"
+            :googleItems="googleItems[currentDate]"
           />
           <ListElement
             v-else
@@ -95,6 +98,8 @@ import Pomodoro from '@/components/LearnComponents/Pomodoro.vue';
 import { getTodayDate, addDays, addMonths, weekDates, monthGridDates } from '../date.js'
 import { getList } from '../api.js';
 import dayLists from '../mixins/dayLists.js';
+import { googleEventsMixin } from '../googleCalendarEvents.js'; // T-009: Google events (googleItems)
+import { createExportSync, reloadChangedDays } from '../googleCalendarExport.js';
 
 const CALENDAR_VIEW_STORAGE_KEY = 'dashboard:calendarView';
 // (the kanban board moved to its own page, /board, in T-011; a stored 'board' falls back to 'day')
@@ -118,7 +123,7 @@ async function mapLimit(items, limit, fn) {
 export default {
   name: 'DashboardWorld',
   // dailyLists / currentDate and their loading + saving come from the dayLists mixin
-  mixins: [dayLists],
+  mixins: [dayLists, googleEventsMixin],
   components: {
     Pomodoro,
     ListElement,
@@ -312,9 +317,17 @@ export default {
     this.updateIsMobile();
     window.addEventListener('resize', this.updateIsMobile);
     if (this.calendarView !== 'day') this.loadRange();
+    // T-010: push saved days to Google Calendar, pull edits made there (no-op unless enabled)
+    this.exportSync = createExportSync({
+      isAuthenticated: () => this.isAuthenticated,
+      beforeRequest: () => this.$store.dispatch('checkAuth'),
+      onChangedDates: (dates) => reloadChangedDays(this, dates),
+    });
+    this.exportSync.start();
   },
   beforeUnmount() {
     window.removeEventListener('resize', this.updateIsMobile);
+    if (this.exportSync) this.exportSync.stop();
   }
 };
 </script>

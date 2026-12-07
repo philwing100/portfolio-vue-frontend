@@ -1,5 +1,18 @@
 <template>
   <div class="daily-calendar">
+    <!-- Google Calendar all-day events (T-009, read-only links) -->
+    <div v-if="googleAllDay.length" class="gcal-all-day" data-testid="gcal-all-day">
+      <span class="gcal-all-day-label">All day</span>
+      <component
+        :is="g.htmlLink ? 'a' : 'span'"
+        v-for="g in googleAllDay"
+        :key="g.key"
+        v-bind="googleLinkAttrs(g)"
+        class="gcal-all-day-item"
+        :style="googleBlockStyle(g.color)"
+        :title="g.title"
+      ><span class="gcal-mark" aria-hidden="true">G</span>{{ g.text }}</component>
+    </div>
     <div 
       class="calendar-container" 
       ref="calendarContainer" 
@@ -45,6 +58,25 @@
             </div>
           </div>
         </div>
+
+        <!-- Google Calendar events (T-009): read-only, not draggable; click opens Google Calendar -->
+        <component
+          :is="g.htmlLink ? 'a' : 'div'"
+          v-for="g in googleTimed"
+          :key="g.key"
+          v-bind="googleLinkAttrs(g)"
+          :class="['event', 'gcal-event', googleSizeClass(g)]"
+          :style="googleEventStyle(g)"
+          :title="g.title"
+          :data-start="g.start"
+          @mousedown.stop
+          @click.stop
+        >
+          <div class="event-content">
+            <div class="event-title"><span class="gcal-mark" aria-hidden="true">G</span>{{ g.text }}</div>
+            <div class="event-time">{{ g.rangeLabel }}</div>
+          </div>
+        </component>
       </div>
 
       <!-- Current time indicator line -->
@@ -71,6 +103,8 @@
 <script>
 import { getTodayDate } from '../../date.js';
 import EventCard from './EventCard.vue';
+import { layoutLanes } from './calendarItems.js';
+import { googleBlockStyle } from './googleCalendarItems.js';
 
 export default {
   name: "DailyCalendar",
@@ -86,6 +120,11 @@ export default {
     date: {
       type: String,
       required: true,
+    },
+    // Read-only Google Calendar items for this date (T-009, see googleCalendarItems.js)
+    googleItems: {
+      type: Array,
+      default: () => [],
     },
   },
   emits: ["update:lists"],
@@ -158,8 +197,16 @@ export default {
         positions[listIndex] = position;
       });
 
-      const count = visibleListIndexes.length || 1;
-      return { positions, count };
+      // Google events (T-009) get their own column after the lists.
+      const googleColumn = this.googleTimed.length ? visibleListIndexes.length : null;
+      const count = Math.max(1, visibleListIndexes.length + (googleColumn === null ? 0 : 1));
+      return { positions, count, googleColumn };
+    },
+    googleTimed() {
+      return layoutLanes((this.googleItems || []).filter((g) => g.start != null));
+    },
+    googleAllDay() {
+      return (this.googleItems || []).filter((g) => g.start == null);
     },
     activeList() {
       if (this.activeListIndex === null || this.activeListIndex === undefined) return null;
@@ -492,6 +539,32 @@ export default {
       }
       return 60;
     },
+    googleBlockStyle,
+    googleLinkAttrs(g) {
+      const attrs = { 'data-testid': 'gcal-event', 'data-google': 'true', draggable: 'false' };
+      if (g.htmlLink) Object.assign(attrs, { href: g.htmlLink, target: '_blank', rel: 'noopener noreferrer' });
+      return attrs;
+    },
+    googleEventStyle(g) {
+      const { count, googleColumn } = this.visibleListLayout;
+      const columnWidth = 80 / count;
+      const laneWidth = columnWidth / (g.lanes || 1);
+      const heightRem = Math.max(1.5625, ((g.end - g.start) / 60) * 3.75);
+      return {
+        left: `${10 + googleColumn * columnWidth + (g.lane || 0) * laneWidth}%`,
+        width: `${laneWidth}%`,
+        top: `${(g.start / 60) * 3.75}rem`,
+        height: `${heightRem}rem`,
+        zIndex: Math.max(1, Math.round(g.start)),
+        ...googleBlockStyle(g.color),
+      };
+    },
+    googleSizeClass(g) {
+      const duration = g.end - g.start;
+      if (duration <= 15) return 'event--short';
+      if (duration <= 40) return 'event--medium';
+      return 'event--long';
+    },
     eventSizeClass(event) {
       const duration = this.getEventDurationMinutes(event);
       if (duration <= 15) return 'event--short';
@@ -740,11 +813,15 @@ export default {
   position: relative;
   height: 100%;
   width: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
 .calendar-container {
   position: relative;
   height: 100%;
+  flex: 1 1 0;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   background: var(--secondaryColor);
@@ -868,5 +945,56 @@ export default {
 
 .event:hover {
   background-color: var(--primaryColor);
+}
+
+/* Google Calendar events (T-009) */
+.event.gcal-event {
+  color: var(--accentColor);
+  cursor: pointer;
+  text-decoration: none;
+  display: block;
+}
+.event.gcal-event:hover { filter: brightness(1.25); }
+.gcal-all-day {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  background: var(--secondaryColor);
+  border-bottom: 0.0625rem solid var(--accentColor);
+  max-height: 4.5rem;
+  overflow-y: auto;
+}
+.gcal-all-day-label {
+  font-size: 0.75rem;
+  color: var(--accentColor);
+  opacity: 0.8;
+  margin-right: 0.25rem;
+}
+.gcal-all-day-item {
+  font-size: 0.8rem;
+  color: var(--accentColor);
+  text-decoration: none;
+  border-radius: 0.25rem;
+  padding: 0.1rem 0.4rem;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.gcal-mark {
+  display: inline-block;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 0.85rem;
+  width: 0.85rem;
+  text-align: center;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.85);
+  color: #1a73e8;
+  margin-right: 0.25rem;
+  vertical-align: 1px;
 }
 </style>
