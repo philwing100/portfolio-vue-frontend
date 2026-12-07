@@ -69,6 +69,7 @@
 import FlashcardDisplay from '@/components/FlashcardComponents/FlashcardDisplay.vue';
 import session          from '@/studySession.js';
 import { loadSettings } from '@/studySettings.js';
+import { orientCard, promptSideFor } from '@/studySides.js';
 
 // 1-second silent WAV data URI (looped via <audio loop>).
 const SILENT_AUDIO_SRC =
@@ -87,7 +88,7 @@ export default {
       reviewed:       0,
       hasFlipped:     false,
       isSpeaking:     false,
-      speakingSide:   null,   // 'front' | 'back' | null (logical side, not visual face)
+      speakingSide:   null,   // 'term' | 'definition' | null
       done:           false,
       settings:       loadSettings(),
       mediaSessionSupported: typeof navigator !== 'undefined' && 'mediaSession' in navigator,
@@ -99,15 +100,15 @@ export default {
 
   computed: {
     currentCard() { return this.queue[this.currentIndex] ?? null; },
-    // Map logical sides to visual faces so the face shown matches startWith.
-    // FlashcardDisplay always shows `front` face first and flips to `back`.
+    // The card oriented so `front` is the side read first: the card's deck setting, else the
+    // global "Start with side" (T-017). FlashcardDisplay shows `front` first and flips to `back`.
     displayedCard() {
-      const c = this.currentCard;
-      if (!c) return null;
-      if (this.settings.startWith === 'back') {
-        return { ...c, front: c.back, back: c.front };
-      }
-      return c;
+      return this.currentCard ? orientCard(this.currentCard, this.settings) : null;
+    },
+    // Logical names of the two sides, in reading order (for the "Reading …" status)
+    sideNames() {
+      return promptSideFor(this.currentCard, this.settings) === 'definition'
+        ? ['definition', 'term'] : ['term', 'definition'];
     },
     progressPct() {
       return this.startingCount ? (this.reviewed / this.startingCount) * 100 : 0;
@@ -234,8 +235,7 @@ export default {
       const card = this.currentCard;
       if (!card) return;
       this.cancelSpeech();
-      const startSide = this.settings.startWith === 'back' ? 'back' : 'front';
-      this.speak(startSide === 'front' ? card.front : card.back, startSide);
+      this.speak(this.displayedCard.front, this.sideNames[0]);
     },
     autoFlipAndReadBack() {
       const card = this.currentCard;
@@ -243,8 +243,7 @@ export default {
       // Ensure visual flip happens (FlashcardDisplay internal state).
       this.$refs.flashcard?.flip();
       this.hasFlipped = true;
-      const otherSide = this.settings.startWith === 'back' ? 'front' : 'back';
-      this.speak(otherSide === 'front' ? card.front : card.back, otherSide);
+      this.speak(this.displayedCard.back, this.sideNames[1]);
     },
     manualFlip() {
       if (this.hasFlipped) return;
@@ -258,8 +257,7 @@ export default {
       this.cancelSpeech();
       const card = this.currentCard;
       if (!card) return;
-      const otherSide = this.settings.startWith === 'back' ? 'front' : 'back';
-      this.speak(otherSide === 'front' ? card.front : card.back, otherSide);
+      this.speak(this.displayedCard.back, this.sideNames[1]);
     },
 
     onDontKnow() {

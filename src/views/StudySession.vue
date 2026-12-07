@@ -39,7 +39,7 @@
 
       <!-- Card -->
       <div class="card-area" @click="flipCard">
-        <FlashcardDisplay ref="flashcard" :card="currentCard" @flip="showRatings = true" />
+        <FlashcardDisplay ref="flashcard" :card="displayedCard" @flip="showRatings = true" />
         <p v-if="!showRatings" class="flip-hint">click or press <kbd>Space</kbd> to reveal</p>
       </div>
 
@@ -69,6 +69,8 @@
 import FlashcardDisplay from '@/components/FlashcardComponents/FlashcardDisplay.vue';
 import session          from '@/studySession.js';
 import { RATINGS } from '@/anki';
+import { loadSettings } from '@/studySettings.js';
+import { orientCard } from '@/studySides.js';
 
 export default {
   name: 'StudySession',
@@ -84,11 +86,14 @@ export default {
       results: [],
       RATINGS,
       rating: false,  // debounce flag
+      studySettings: loadSettings(),
     };
   },
 
   computed: {
     currentCard() { return this.cards[this.currentIndex] ?? null; },
+    // Shown first: the card's deck setting, else the global "Start with side" (T-017)
+    displayedCard() { return orientCard(this.currentCard, this.studySettings); },
     progressPct()  { return this.cards.length ? (this.currentIndex / this.cards.length) * 100 : 0; },
   },
 

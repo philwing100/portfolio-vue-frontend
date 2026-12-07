@@ -65,6 +65,16 @@
                   valueKey="value"
                 />
               </div>
+              <div class="field-row">
+                <label class="field-label">Show first</label>
+                <Dropdown
+                  v-model="local.studySettings.promptSide"
+                  :options="PROMPT_SIDE_OPTIONS"
+                  labelKey="label"
+                  valueKey="value"
+                  data-testid="set-prompt-side"
+                />
+              </div>
               <div v-if="folderOptions.length > 1" class="field-row">
                 <label class="field-label">Folder</label>
                 <Dropdown
@@ -182,13 +192,23 @@ const ORDER_MODES = [
 const DELIMITER_LS_KEY = 'flashcard-import-delimiters';
 const LS_KEY           = 'study-data';
 
+// Which side this deck shows/reads first (T-017); null = the global "Start with side"
+const PROMPT_SIDE_OPTIONS = [
+  { label: 'Default (Study settings)', value: null },
+  { label: 'Term',                     value: 'term' },
+  { label: 'Definition',               value: 'definition' },
+];
+
 const emptySet = () => ({
   id:       null,
   title:    '',
   folderId: null,
   options:  { newPerDay: 20, orderMode: 'random' },
+  studySettings: { promptSide: null },
   cards:    [],
 });
+
+const copyStudySettings = (set) => ({ promptSide: null, ...(set.studySettings || {}) });
 
 let nextTmpId = -1;
 const newCard = () => ({ id: nextTmpId--, front: '', back: '', anki: null });
@@ -228,6 +248,7 @@ export default {
       saving:            false,
       TABS,
       ORDER_MODES,
+      PROMPT_SIDE_OPTIONS,
     };
   },
 
@@ -276,7 +297,7 @@ export default {
         try {
           const data = await flashcardApi.getSet(this.setId);
           const full = normalizeSet(data);
-          this.local         = { ...full, options: { ...full.options }, cards: full.cards.map(c => ({ ...c })) };
+          this.local         = { ...full, options: { ...full.options }, studySettings: copyStudySettings(full), cards: full.cards.map(c => ({ ...c })) };
           this.originalCards = full.cards.map(c => ({ ...c }));
           return;
         } catch (err) {
@@ -287,9 +308,10 @@ export default {
       }
 
       // Offline / unauthenticated fallback — use whatever is in the store
-      const set = this.allSets.find(s => s.id === this.setId);
+      // Route params are strings; sets saved while logged out have numeric ids
+      const set = this.allSets.find(s => String(s.id) === String(this.setId));
       if (!set) { this.$router.push('/study'); return; }
-      this.local         = { ...set, options: { ...set.options }, cards: (set.cards || []).map(c => ({ ...c })) };
+      this.local         = { ...set, options: { ...set.options }, studySettings: copyStudySettings(set), cards: (set.cards || []).map(c => ({ ...c })) };
       this.originalCards = (set.cards || []).map(c => ({ ...c }));
     },
 

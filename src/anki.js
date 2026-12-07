@@ -67,9 +67,11 @@ export function getDueCount(cards) {
 export function buildSession(sets, mode = 'due') {
   const sessionCards = [];
   for (const set of sets) {
+    // Each card carries its deck's prompt side (T-017), so mixed sessions orient per card.
+    const promptSide = set.studySettings?.promptSide ?? null;
     const due = set.cards
       .filter(isDue)
-      .map(c => ({ ...c, setId: set.id }));
+      .map(c => ({ ...c, setId: set.id, promptSide }));
     sessionCards.push(...due);
 
     if (mode === 'study') {
@@ -77,7 +79,7 @@ export function buildSession(sets, mode = 'due') {
       const newCards = set.cards
         .filter(isNew)
         .slice(0, limit)
-        .map(c => ({ ...c, setId: set.id }));
+        .map(c => ({ ...c, setId: set.id, promptSide }));
       sessionCards.push(...newCards);
     }
   }

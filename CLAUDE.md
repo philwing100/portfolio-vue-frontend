@@ -57,6 +57,7 @@ src/
   main.js          # App entry point (imports views/cssViews/globals.css, starts token refresh timer)
 e2e/               # Playwright UI tests (see e2e/README.md)
   support/mock-api.js  # Fake backend (intercepts http://localhost:3000/api/**)
+  support/mock-flashcards.js  # Fake flashcard decks/cards for mockApi (`mockApi.flashcards.addSet({ title, studySettings, cards })`)
   support/fixtures.js  # mockApi, login(), ymd()
 ```
 
@@ -130,6 +131,7 @@ Item fields: `textString, scheduledDate, scheduledTime, scheduledStartTime, sche
 - `flashcardApi.reviewCard(cardId, rating)` — POST `/flashcards/cards/:id/review`
 - `normalizeSet(backendSet)` / `normalizeCard(c, setId)` / `normalizeAnkiResponse(d)` — shape adapters
 - Folders have no backend support; `folderId` + `options` are stored as JSON in the set's `description` field
+- Per-deck study settings (T-017): `set.studySettings.promptSide` ('term' | 'definition' | null = global default) ↔ backend `study_settings.prompt_side`. Session cards carry `card.promptSide`, from `buildSession` or from `set_study_settings` on mixed-deck rows in `normalizeCard`
 - Rating map: frontend 0-3 → backend grades `[1,3,4,5]` (Again=1/fail, Hard=3, Good=4, Easy=5)
 
 **Missing backend routes** (needed for full feature parity):
@@ -280,7 +282,7 @@ Home page for the ANKI-style flashcard system. Shows folders and sets in a respo
 - `FolderCard.vue` — Clickable folder tile with color bar and context-menu (edit/delete)
 - `SetCard.vue` — Clickable set tile showing card count, due badge, new badge; context-menu (edit/delete)
 - `FolderModal.vue` — Create/edit folder (name + color)
-- `SetModal.vue` — Create/edit set; three tabs: **Cards** (front/back pairs), **Options** (newPerDay, order, folder), **Import/Export** (bulk text with custom delimiters)
+- `SetModal.vue` — (unused; set editing lives in `src/views/SetEditor.vue`, route `/study/set/:id`, whose Options tab also has **Show first: Default / Term / Definition**) Create/edit set; three tabs: **Cards** (front/back pairs), **Options** (newPerDay, order, folder), **Import/Export** (bulk text with custom delimiters)
 
 **Data flow:**
 - On mount: shows `localStorage('study-data')` immediately, then fetches from backend if authenticated (GET all sets, then GET each set in parallel for full card + SM-2 data)
@@ -304,7 +306,8 @@ Home page for the ANKI-style flashcard system. Shows folders and sets in a respo
 Active flashcard review session.
 
 **Key components:**
-- `FlashcardDisplay.vue` — 3-D CSS flip card; click front to reveal back, emits `flip` once per card
+- `FlashcardDisplay.vue` — 3-D CSS flip card; click front to reveal back, emits `flip` once per card. Shows `card.front` first; optional `card.frontLabel` / `backLabel` (default Front/Back)
+- Side shown first (T-017): `src/studySides.js` → `orientCard(card, settings)` swaps term/definition when the card's deck says `promptSide: 'definition'`. Without a deck setting it follows the global "Start with side" (`studySettings.startWith`). Both `StudySession` and `MediaStudy` use it, per card, so mixed sessions are right too
 
 **Flow:**
 1. Reads cards from `studySession.js` singleton; redirects to `/study` if empty
