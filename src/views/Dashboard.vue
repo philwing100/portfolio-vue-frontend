@@ -101,6 +101,8 @@ import { getTodayDate, addDays, addMonths, weekDates, monthGridDates } from '../
 import { mapState } from 'vuex';
 import { getList, createList } from '../api.js';
 import { loadRules, loadLocal, applyRules, saveRules, recordCreated } from '../recurring.js';
+import { ensureItemIds } from '../itemIds.js';
+import { createExportSync, reloadChangedDays } from '../googleCalendarExport.js';
 
 const DASHBOARD_LIST_STORAGE_PREFIX = 'dashboard-list-object:';
 const CALENDAR_VIEW_STORAGE_KEY = 'dashboard:calendarView';
@@ -201,6 +203,7 @@ export default {
     dailyLists: {
       deep: true,
       handler() {
+        ensureItemIds(this.dailyLists); // stable ids for the Google Calendar export (T-010)
         if (this.currentDate) {
           this.persistDateState(this.currentDate);
         }
@@ -403,6 +406,7 @@ export default {
           try {
             await this.$store.dispatch('checkAuth');
             await createList(listObject);
+            if (this.exportSync) this.exportSync.notifySaved(listObject.date); // T-010
             console.info('[dashboard] saved lists to backend (debounced)', {
               date: listObject.date,
               timestamp: listObject.timestamp,
@@ -577,9 +581,17 @@ export default {
     window.addEventListener('resize', this.updateIsMobile);
     this.loadDateState(this.currentDate);
     if (this.calendarView !== 'day') this.loadRange();
+    // T-010: push saved days to Google Calendar, pull edits made there (no-op unless enabled)
+    this.exportSync = createExportSync({
+      isAuthenticated: () => this.isAuthenticated,
+      beforeRequest: () => this.$store.dispatch('checkAuth'),
+      onChangedDates: (dates) => reloadChangedDays(this, dates),
+    });
+    this.exportSync.start();
   },
   beforeUnmount() {
     window.removeEventListener('resize', this.updateIsMobile);
+    if (this.exportSync) this.exportSync.stop();
     if (this.backendSaveTimers) {
       Object.values(this.backendSaveTimers).forEach((timerId) => {
         clearTimeout(timerId);
