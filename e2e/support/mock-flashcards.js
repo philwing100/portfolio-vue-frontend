@@ -2,15 +2,64 @@
 // Used by MockApi (./mock-api.js): `mockApi.flashcards.addSet(...)` seeds decks; requests are
 // answered with the backend's shapes (snake_case rows, { success, data } envelopes), including
 // study_settings on decks and set_study_settings on mixed-deck card rows.
+// T-022: folders (`addFolder`, tree / one-level view / CRUD / move), folder-scoped study, and
+// cards that are due later (`later: true`).
 const crypto = require('crypto');
 
-const today = () => new Date().toISOString().slice(0, 10);
+// Local date, as the app judges "due today" (src/date.js getTodayDate). With the UTC date the
+// fake's due cards weren't due yet in the browser on evenings west of UTC (T-022).
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
 class FlashcardFake {
   constructor() {
     this.sets = [];   // backend set rows (with study_settings)
     this.cards = [];  // backend card rows
+    this.folders = []; // backend folder rows (T-022)
+  }
+
+  /** Seed a folder (T-022). Returns the folder row. */
+  addFolder({ title, color = '#4CAF50', parentFolderId = null }) {
+    const folder = {
+      folder_id: crypto.randomUUID(), user_id: 1, title, color, parent_folder_id: parentFolderId,
+      created_at: new Date().toISOString(),
+    };
+    this.folders.push(folder);
+    return folder;
+  }
+
+  folder(id) { return this.folders.find((f) => f.folder_id === id); }
+
+  /** id and every folder below it. */
+  subtree(id) {
+    const out = [id];
+    this.folders.filter((f) => f.parent_folder_id === id).forEach((f) => out.push(...this.subtree(f.folder_id)));
+    return out;
+  }
+
+  /** GET /flashcards/folders/tree as the backend sends it: { folders: [{ ..., subfolders, sets }], unorganised_sets }. */
+  tree() {
+    const node = (f) => ({
+      ...clone(f),
+      subfolders: this.folders.filter((c) => c.parent_folder_id === f.folder_id).map(node),
+      sets: this.sets.filter((s) => s.folder_id === f.folder_id).map((s) => this.listRow(s)),
+    });
+    return {
+      folders: this.folders.filter((f) => !f.parent_folder_id).map(node),
+      unorganised_sets: this.sets.filter((s) => !s.folder_id).map((s) => this.listRow(s)),
+    };
+  }
+
+  studyRows(cards) {
+    const rows = cards.map((c) => this.cardRow(c));
+    const isDue = (r) => r.repetitions > 0 && r.due_date <= today();
+    return {
+      due: rows.filter(isDue).map((r) => ({ ...r, card_type: 'review' })),
+      new: rows.filter((r) => r.repetitions === 0).map((r) => ({ ...r, card_type: 'new' })),
+    };
   }
 
   /**
@@ -27,10 +76,13 @@ class FlashcardFake {
     return set;
   }
 
-  addCard(setId, { term, definition, due = false }) {
+  addCard(setId, { term, definition, due = false, later = false }) {
+    // due = reviewed before and due today; later (T-022) = reviewed, due in 3 days
+    const reviewed = due || later;
     const card = {
       card_id: crypto.randomUUID(), set_id: setId, user_id: 1, term, definition, content_hash: 'x'.repeat(64),
-      ease_factor: '2.50', interval_days: due ? 1 : 0, repetitions: due ? 1 : 0, due_date: today(), last_reviewed: null,
+      ease_factor: '2.50', interval_days: reviewed ? 1 : 0, repetitions: reviewed ? 1 : 0,
+      due_date: later ? '2999-01-01' : today(), last_reviewed: null,
     };
     this.cards.push(card);
     return card;
@@ -63,11 +115,46 @@ class FlashcardFake {
     const ok = (data, status = 200) => ({ status, body: { success: true, data } });
     let m;
 
-    if (method === 'GET' && path === '/flashcards/folders/tree') return ok([]);
-    if (method === 'GET' && path === '/flashcards/folders') return ok([]);
-    if (method === 'GET' && (m = path.match(/^\/flashcards\/folders\/([^/]+)$/))) {
+    if (method === 'GET' && path === '/flashcards/folders/tree') return ok(this.tree());
+    if (method === 'GET' && path === '/flashcards/folders') return ok(this.folders.map(clone));
+    if (method === 'POST' && path === '/flashcards/folders') {
+      return ok(clone(this.addFolder({ title: body.title, color: body.color, parentFolderId: body.parent_folder_id ?? null })), 201);
+    }
+    if ((m = path.match(/^\/flashcards\/folders\/([^/]+)\/move$/)) && method === 'PATCH') {
+      const f = this.folder(m[1]);
+      if (!f) return { status: 404, body: { message: 'Folder not found' } };
+      f.parent_folder_id = body.parent_folder_id ?? null;
+      return ok(clone(f));
+    }
+    if ((m = path.match(/^\/flashcards\/folders\/([^/]+)$/))) {
       const scope = m[1] === 'root' ? null : m[1];
-      return ok({ folder: null, subfolders: [], sets: this.sets.filter((s) => s.folder_id === scope).map((s) => this.listRow(s)) });
+      const f = scope && this.folder(scope);
+      if (scope && !f) return { status: 404, body: { message: 'Folder not found' } };
+      if (method === 'GET') {
+        return ok({
+          folder: f ? clone(f) : null,
+          subfolders: this.folders.filter((x) => (x.parent_folder_id ?? null) === scope).map(clone),
+          sets: this.sets.filter((s) => s.folder_id === scope).map((s) => this.listRow(s)),
+        });
+      }
+      if (method === 'PUT') {
+        if (body.title) f.title = body.title;
+        if (body.color) f.color = body.color;
+        if ('parent_folder_id' in body) f.parent_folder_id = body.parent_folder_id ?? null;
+        return ok(clone(f));
+      }
+      if (method === 'DELETE') {
+        this.folders = this.folders.filter((x) => x !== f);
+        this.folders.forEach((x) => { if (x.parent_folder_id === f.folder_id) x.parent_folder_id = null; });
+        this.sets.forEach((x) => { if (x.folder_id === f.folder_id) x.folder_id = null; });
+        return { status: 200, body: { success: true } };
+      }
+    }
+    if (method === 'PATCH' && (m = path.match(/^\/flashcards\/sets\/([^/]+)\/move$/))) {
+      const st = this.set(m[1]);
+      if (!st) return { status: 404, body: { message: 'Set not found' } };
+      st.folder_id = body.folder_id ?? null;
+      return ok(clone(st));
     }
     if (method === 'GET' && path === '/flashcards/sets') return ok(this.sets.map((s) => this.listRow(s)));
     if (method === 'POST' && path === '/flashcards/sets') {
@@ -111,10 +198,12 @@ class FlashcardFake {
       return ok({ ease_factor: 2.5, interval_days: 1, repetitions: c.repetitions, due_date: today() });
     }
     if (method === 'GET' && path === '/flashcards/cards/all') return ok(this.cards.map((c) => this.cardRow(c)));
-    if (method === 'GET' && path.startsWith('/flashcards/study')) {
-      const rows = this.cards.map((c) => ({ ...this.cardRow(c), card_type: c.repetitions > 0 ? 'review' : 'new' }));
-      return ok({ due: rows.filter((r) => r.card_type === 'review'), new: rows.filter((r) => r.card_type === 'new') });
+    if (method === 'GET' && (m = path.match(/^\/flashcards\/study\/folder\/([^/]+)$/))) {
+      if (!this.folder(m[1])) return { status: 404, body: { message: 'Folder not found' } };
+      const ids = this.subtree(m[1]);
+      return ok(this.studyRows(this.cards.filter((c) => ids.includes(this.set(c.set_id).folder_id))));
     }
+    if (method === 'GET' && path === '/flashcards/study') return ok(this.studyRows(this.cards));
     return undefined;
   }
 }

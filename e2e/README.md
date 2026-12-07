@@ -23,3 +23,18 @@ Google Calendar import (T-009): `e2e/support/mock-gcal-import.js` exports a `tes
 builders. It also answers `https://calendar.google.com/**` locally so clicking an event never leaves the machine.
 Tests that move time use `page.clock.install({ time })` + `runFor`, not `setFixedTime` (lodash debounce
 never fires under a frozen `Date.now`).
+
+Flashcards and car study (T-022):
+- `e2e/flashcards.spec.js` — deck editor, study session (flip, keys 1–4 / Space / Escape, summary), deck /
+  ANKI All / folder study, folders, logged-out local decks. Fake backend: `mockApi.flashcards`
+  (`e2e/support/mock-flashcards.js`: `addSet({ title, cards: [{ term, definition, due?, later? }], folderId })`,
+  `addFolder({ title, parentFolderId })`; answers in the backend's shapes). `test.fixme` tests document open bugs.
+- `e2e/flashcard-scheduling-unit.spec.js` — Node-only table tests of `src/anki.js` (SM-2, `buildSession`) and
+  `src/api/flashcards.js`. `e2e/support/node-src.js` `loadSrc('anki.js')` resolves the `@/` alias and swaps
+  `@/axios` for `e2e/support/axios-stub.js` (records calls); `e2e/support/fixed-clock.js` `atTime(iso, fn)`
+  fixes `new Date()` / `Date.now()`.
+- `e2e/car-test.spec.js` — the car test page (`public/car-test/`): `e2e/support/fake-media.js`
+  (`page.addInitScript(installFakeMedia)`) fakes every `<audio>` (`__media.finish/interrupt/systemPlay/current`)
+  and records Media Session handlers in `__mediaActions` (call `nexttrack`, `previoustrack`, `play`, `pause`
+  like the car); the answer wait runs on `page.clock`. One test checks the service worker and offline use.
+- `e2e/car-audio-prepare-unit.spec.js` — `prepareCarAudio` error paths (409 stale, failures, network, cancel).
