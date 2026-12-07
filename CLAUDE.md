@@ -17,12 +17,12 @@ Read your caveman skill.
 | Layer | Technology |
 |-------|-----------|
 | Framework | Vue 3 + Vue Router 4 + Vuex 4 |
-| UI Library | Vuetify 3 (Material Design) |
+| UI | Plain Vue components and CSS (no UI library; Vuetify was installed but unused and removed in T-014) |
 | HTTP | Axios (with auth interceptors) |
 | Icons | FontAwesome 6 |
 | Drag-and-drop | vuedraggable |
-| Build | Webpack 5 via Vue CLI 5 |
-| Other | js-cookie, lodash, vue-color |
+| Build | Webpack 5 via Vue CLI 5 (maintenance mode), Node 26 (`engines`, `.nvmrc`) |
+| Other | lodash, vue-color |
 | Tests | Playwright (installed Microsoft Edge), fake backend in the browser |
 
 ---
@@ -361,5 +361,6 @@ Quick-reference for every reusable component — props, emits, and usage snippet
 - The dev server is reused on :8080 or started; set `E2E_PORT` to use another port (required in git worktrees so they don't test another checkout's server).
 - Time: use `page.clock.install({ time })` when the code under test debounces with lodash (`setFixedTime` freezes `Date.now`, so `debounce` never fires); `setFixedTime` is fine otherwise.
 - Every fix/feature comes with tests; run the full suite before committing. Details: `e2e/README.md`.
-- Pre-existing lint errors (not from recent work): `App.vue` (`_beforeUnloadHandler`), `Settings.vue` (single-word component name). `/Stats` is taller than the viewport (known).
+- `npm run lint` runs ESLint directly (the Vue CLI lint plugin isn't installed). It reports 27 pre-existing errors (single-word component names, `_`-prefixed keys, prop mutation in `Habit.vue`, unused components, a parse error in `LifeCalendar.vue`); none are from recent work.
+- `npm audit` lists dev-only findings in the Vue CLI dev server and `glob`. The production dependencies (`npm audit --omit=dev`) are clean. `overrides` in `package.json` pin patched versions of some build-tool dependencies. `/Stats` is taller than the viewport (known).
 
