@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Car audio test</title>
+<style>
+  :root { color-scheme: dark; --bg:#121417; --panel:#1d2126; --fg:#e8eaed; --dim:#9aa0a6; --good:#43a047; --again:#e53935; --accent:#64b5f6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width: 40rem; margin: 0 auto; padding: 1rem; display:flex; flex-direction:column; gap:1rem; }
+  h1 { font-size:1.1rem; margin:0; }
+  section { background:var(--panel); border-radius:.6rem; padding:.8rem 1rem; }
+  h2 { font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; color:var(--dim); margin:0 0 .5rem; }
+  label { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.25rem 0; }
+  select, input[type=number] { background:#2a2f36; color:var(--fg); border:1px solid #3a4048; border-radius:.3rem; padding:.3rem .4rem; font:inherit; }
+  input[type=number] { width:5rem; }
+  button { font:inherit; border-radius:.45rem; border:1px solid #3a4048; background:#2a2f36; color:var(--fg); padding:.55rem .9rem; cursor:pointer; }
+  button:disabled { opacity:.4; }
+  .row { display:flex; gap:.5rem; flex-wrap:wrap; }
+  .big { flex:1; padding:1.2rem .5rem; font-size:1.1rem; font-weight:600; }
+  .prev { border-color:var(--again); color:var(--again); }
+  .next { border-color:var(--good); color:var(--good); }
+  .primary { background:var(--accent); color:#0b1520; border-color:var(--accent); font-weight:600; }
+  #phase { font-size:1.4rem; font-weight:700; }
+  #card { min-height:3rem; }
+  #card .side { color:var(--dim); font-size:.8rem; }
+  .counts { display:flex; gap:1rem; color:var(--dim); font-size:.9rem; }
+  .counts b { color:var(--fg); }
+  pre { white-space:pre-wrap; word-break:break-word; font-size:.72rem; max-height:22rem; overflow:auto; margin:0; background:#0d0f12; padding:.5rem; border-radius:.4rem; }
+  .note { color:var(--dim); font-size:.85rem; margin:.3rem 0 0; }
+  #env { font-size:.8rem; color:var(--dim); }
+  a { color:var(--accent); }
+  .head { display:flex; justify-content:space-between; align-items:baseline; gap:1rem; }
+  ol.plan { margin:0; padding-left:1.4rem; }
+  ol.plan li { padding:.45rem 0; border-top:1px solid #2a2f36; }
+  ol.plan li:first-child { border-top:0; }
+  ol.plan .pass { color:var(--dim); font-size:.85rem; display:block; }
+  ol.plan button { margin-top:.3rem; padding:.3rem .7rem; font-size:.85rem; }
+</style>
+</head>
+<body>
+<main>
+  <div class="head"><h1>Car audio test</h1><a href="/settings">← Settings</a></div>
+  <p class="note" style="margin:0">Hands-free flashcards over the car's Bluetooth (T-016). Uses 12 sample cards; nothing is saved to your decks. Parked only.</p>
+
+  <section>
+    <h2>Session</h2>
+    <div id="phase">Idle</div>
+    <div id="card"></div>
+    <div class="counts">
+      <span>Studied <b id="c-studied">0</b></span>
+      <span>Studying <b id="c-studying">0</b></span>
+      <span>New <b id="c-new">0</b></span>
+      <span>Timeouts in a row <b id="c-timeouts">0</b></span>
+    </div>
+    <div class="row" style="margin-top:.75rem">
+      <button class="big prev" id="btn-prev">⏮ Previous<br><small>Again</small></button>
+      <button class="big next" id="btn-next">⏭ Next<br><small>Good</small></button>
+    </div>
+    <div class="row" style="margin-top:.5rem">
+      <button class="primary" id="btn-start">Start session</button>
+      <button id="btn-stop" disabled>Stop</button>
+    </div>
+    <p class="note">The car's next/previous buttons do the same as these. Start must be a tap on the phone (browsers only allow audio after a tap).</p>
+  </section>
+
+  <section>
+    <h2>Test settings</h2>
+    <label>Keep-alive strategy
+      <select id="set-strategy">
+        <option value="bed">A: quiet bed loop + voice clips</option>
+        <option value="timeline">B: one audio timeline per card</option>
+        <option value="legacy">C: current app (empty WAV, volume 0, browser speech)</option>
+      </select>
+    </label>
+    <label>Bed level (A and B)
+      <select id="set-bed">
+        <option value="-45">-45 dBFS (faint hiss)</option>
+        <option value="-55" selected>-55 dBFS (barely audible)</option>
+        <option value="-65">-65 dBFS (inaudible in a car)</option>
+        <option value="silent">digital silence (control)</option>
+      </select>
+    </label>
+    <label>Read first
+      <select id="set-side">
+        <option value="definition" selected>Definition (recall the term)</option>
+        <option value="term">Term (recall the definition)</option>
+      </select>
+    </label>
+    <label>Wait before warning (s) <input type="number" id="set-wait" min="3" max="60" value="15"></label>
+    <label>Keep screen on (wake lock) <input type="checkbox" id="set-wakelock"></label>
+    <label>While interrupted, retry play every 5 s <input type="checkbox" id="set-retry"></label>
+    <p class="note">Settings apply when a session starts.</p>
+  </section>
+
+  <section>
+    <h2>Test plan</h2>
+    <p class="note" style="margin-top:0">Before each test: phone in Chrome with signal once, "Offline ready: yes" below, Chrome set to "Never sleeping apps" and battery Unrestricted (except V4). Defaults: strategy A, bed -55 dBFS. Tap <b>Mark start</b> before each test, then <b>Download</b> the log when done.</p>
+    <ol class="plan" style="list-style:none;padding-left:0">
+      <li><b>1. Next / Previous from the car</b> Press Next and Previous on the car during a few cards.<span class="pass">Pass if: Each press grades the card (log: media-action nexttrack / previoustrack) and the answer is read.</span><button data-mark="1. Next / Previous from the car">Mark start</button></li>
+      <li><b>2. Screen off by itself, 10 min</b> Leave the screen to time out and keep studying for 10 minutes.<span class="pass">Pass if: Buttons work the whole time; a heartbeat every ~60 s; no long timer-late.</span><button data-mark="2. Screen off by itself, 10 min">Mark start</button></li>
+      <li><b>3. Power button, 10 min</b> Press the power button, keep studying for 10 minutes.<span class="pass">Pass if: As test 2.</span><button data-mark="3. Power button, 10 min">Mark start</button></li>
+      <li><b>4. Another app in front, 5 min</b> Open Messages or the Home screen and keep studying for 5 minutes.<span class="pass">Pass if: As test 2.</span><button data-mark="4. Another app in front, 5 min">Mark start</button></li>
+      <li><b>5. Maps voice prompt</b> Start navigation in Maps so it speaks during a card.<span class="pass">Pass if: unexpected-pause, then it carries on by itself with the same card.</span><button data-mark="5. Maps voice prompt">Mark start</button></li>
+      <li><b>6. Phone call</b> Take a call, talk about a minute, hang up.<span class="pass">Pass if: It stops during the call and carries on afterwards. Note whether by itself, or only with retry-play on.</span><button data-mark="6. Phone call">Mark start</button></li>
+      <li><b>7. Three timeouts</b> Don&#x27;t press anything for three cards.<span class="pass">Pass if: It pauses with a spoken notice. Next resumes it, even after 5+ minutes.</span><button data-mark="7. Three timeouts">Mark start</button></li>
+      <li><b>8. 30-minute session</b> Study for 30 minutes.<span class="pass">Pass if: Nothing stops; heartbeats continuous.</span><button data-mark="8. 30-minute session">Mark start</button></li>
+      <li><b>9. Car off and on</b> Turn the car off and on so Bluetooth drops and reconnects.<span class="pass">Pass if: After reconnecting, Play or Next resumes it.</span><button data-mark="9. Car off and on">Mark start</button></li>
+      <li><b>10. Bed volume</b> At normal volume, listen for the background hiss (-55 dBFS).<span class="pass">Pass if: Not noticeable, or acceptable.</span><button data-mark="10. Bed volume">Mark start</button></li>
+      <li><b>V1. Quieter bed / silence</b> Repeat 1–4 with bed -65 dBFS, then with digital silence.<span class="pass">Pass if: -65: note whether it holds. Silence is expected to fail.</span><button data-mark="V1. Quieter bed / silence">Mark start</button></li>
+      <li><b>V2. Strategy C (current app)</b> Repeat 1–4 with strategy C.<span class="pass">Pass if: Expected to fail.</span><button data-mark="V2. Strategy C (current app)">Mark start</button></li>
+      <li><b>V3. Strategy B</b> Repeat 1–4 with strategy B (timeline per card).<span class="pass">Pass if: Note whether it holds.</span><button data-mark="V3. Strategy B">Mark start</button></li>
+      <li><b>V4. Without Samsung settings</b> Repeat 2–3 with Chrome in normal battery mode.<span class="pass">Pass if: Tells us whether the battery settings are needed.</span><button data-mark="V4. Without Samsung settings">Mark start</button></li>
+      <li><b>V5. Installed app</b> Add to Home screen, open it from there, repeat 1–3.<span class="pass">Pass if: Note whether it holds.</span><button data-mark="V5. Installed app">Mark start</button></li>
+      <li><b>Voice</b> Play the voice samples below through the car speakers.<span class="pass">Pass if: Pick one (default af_heart).</span><button data-mark="Voice">Mark start</button></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <div class="row" style="margin-bottom:.5rem">
+      <button id="btn-log-full">Show full log</button>
+      <button id="btn-log-copy">Copy</button>
+      <button id="btn-log-download">Download</button>
+      <button id="btn-log-mark">Add marker…</button>
+      <button id="btn-log-clear">Clear</button>
+    </div>
+    <pre id="log"></pre>
+    <p class="note">The log is kept on the phone (survives reloads). Use "Add marker" before each test, e.g. "power button pressed".</p>
+  </section>
+
+  <section>
+    <h2>Voices (all free, Kokoro)</h2>
+    <div class="row" id="voices"></div>
+    <p class="note">Same card in each voice. The session uses af_heart.</p>
+  </section>
+
+  <section>
+    <h2>Render speed on this phone (optional, needs internet)</h2>
+    <label>Model precision
+      <select id="bench-dtype"><option value="q8">q8 (~90 MB download)</option><option value="fp32">fp32 (~310 MB download)</option></select>
+    </label>
+    <label>Engine
+      <select id="bench-device"><option value="wasm">WASM (CPU)</option><option value="webgpu">WebGPU</option></select>
+    </label>
+    <div class="row"><button id="btn-bench">Run benchmark</button></div>
+    <p class="note" id="bench-out"></p>
+  </section>
+
+  <section>
+    <h2>Environment</h2>
+    <div id="env"></div>
+  </section>
+</main>
+
+<audio id="voice" preload="auto" playsinline></audio>
+<audio id="bed" preload="auto" playsinline loop></audio>
+<audio id="sample" preload="none" playsinline></audio>
+<script src="app.js"></script>
+</body>
+</html>

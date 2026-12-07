@@ -1,0 +1,62 @@
+[
+  {
+    "id": 1,
+    "term": "Mitochondria",
+    "definition": "The organelle that produces most of the cell's supply of A T P."
+  },
+  {
+    "id": 2,
+    "term": "Idempotent",
+    "definition": "An operation that has the same effect whether it is applied once or many times."
+  },
+  {
+    "id": 3,
+    "term": "Photosynthesis",
+    "definition": "The process plants use to turn light, water and carbon dioxide into glucose and oxygen."
+  },
+  {
+    "id": 4,
+    "term": "Big O notation",
+    "definition": "A way to describe how an algorithm's running time grows as the input size grows."
+  },
+  {
+    "id": 5,
+    "term": "Opportunity cost",
+    "definition": "The value of the next best alternative you give up when you make a choice."
+  },
+  {
+    "id": 6,
+    "term": "Osmosis",
+    "definition": "The movement of water across a membrane from a weaker solution to a stronger one."
+  },
+  {
+    "id": 7,
+    "term": "Latency",
+    "definition": "The delay between a request being made and the response arriving."
+  },
+  {
+    "id": 8,
+    "term": "Inflation",
+    "definition": "A general rise in prices that reduces what money can buy."
+  },
+  {
+    "id": 9,
+    "term": "Catalyst",
+    "definition": "A substance that speeds up a chemical reaction without being used up."
+  },
+  {
+    "id": 10,
+    "term": "Recursion",
+    "definition": "When a function solves a problem by calling itself on smaller versions of it."
+  },
+  {
+    "id": 11,
+    "term": "Tectonic plates",
+    "definition": "Large slabs of the Earth's crust that slowly move over the mantle."
+  },
+  {
+    "id": 12,
+    "term": "Compound interest",
+    "definition": "Interest calculated on the original amount plus the interest already added."
+  }
+]
