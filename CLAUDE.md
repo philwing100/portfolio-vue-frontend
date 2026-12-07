@@ -56,6 +56,7 @@ src/
 | Path | View | Auth Required |
 |------|------|:---:|
 | `/` | Dashboard | No |
+| `/board` | Board (kanban for a day + Backlog) | No |
 | `/login` | Login | No |
 | `/about-me` | AboutMe | No |
 | `/Streaks` | Habits | No |
@@ -149,6 +150,9 @@ Edited via the Settings page with `vue-color` color pickers.
 | `lifecalendar-birth-date` | Birth date for Stats page |
 | `pomodoro_state` | Timer state (duration, mode, timestamps) |
 | `dashboard-list-object:YYYY-MM-DD` | Cached task list per day |
+| `dashboard:calendarView` | Dashboard view: `day` / `week` / `month` |
+| `board:view` | Board page view: `board` / `backlog` |
+| `backlog` | `{ items: [{ id, textString, createdAt }], updatedAt }` — backlog tasks (`src/backlog.js`) |
 | `study-data` | `{ folders, sets }` — all flashcard data |
 
 ---
@@ -170,6 +174,23 @@ The primary productivity page. Shows a 24-hour daily calendar alongside a task l
 **Data flow:** On mount, calls `getList({ parent_page: 'dashboard', date: today })`. Data saved back to backend on mutations. Cached in localStorage per date.
 
 **Mobile:** `activeMobileView` toggle switches between calendar and list (not shown simultaneously on mobile).
+
+Day loading/saving (localStorage cache, backend refresh, saves held until the day's backend data has loaded,
+recurring instances) lives in `src/mixins/dayLists.js`, shared with the Board page. Leaving the page saves the
+last edit and sends pending debounced backend saves; a day's load waits for an in-flight save of that day.
+
+---
+
+### Board (`/board`)
+
+**File:** `src/views/Board.vue`
+
+Two views (switch top right, remembered in `board:view`):
+- **Board** — `KanbanBoard.vue` for one day (prev/next/date picker), same data and saving as the dashboard (`dayLists` mixin).
+- **Backlog** — `KanbanComponents/BacklogView.vue`: tasks not on any day. Add, delete (with confirm), or move onto
+  today / a day of the current week. Stored by `src/backlog.js` as list object `parent_page: 'backlog'`,
+  date `2000-01-01` (+ localStorage `backlog`, newer copy wins). Moving to a day that isn't open loads that day
+  first (backend when logged in) so nothing is overwritten; on failure the task stays in the backlog.
 
 ---
 

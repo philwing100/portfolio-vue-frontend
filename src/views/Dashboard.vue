@@ -42,10 +42,6 @@
           :listsByDate="rangeLists"
           @select-date="openDay"
         />
-        <KanbanBoard
-          v-else-if="calendarView === 'board'"
-          v-model:lists="dailyLists"
-        />
         <MonthCalendar
           v-else-if="calendarView === 'month'"
           :anchorDate="currentDate"
@@ -92,19 +88,17 @@ import ListElement from '@/components/ListItems/ListElement.vue';
 import DailyCalendar from '@/components/CalendarComponents/DailyCalendar.vue';
 import WeekCalendar from '@/components/CalendarComponents/WeekCalendar.vue';
 import MonthCalendar from '@/components/CalendarComponents/MonthCalendar.vue';
-import KanbanBoard from '@/components/KanbanComponents/KanbanBoard.vue';
 import DateInput from '@/components/ListItems/DateInput.vue';
 import './cssViews/Dashboard.css';
 import MultiplayerToggle from '@/components/DashboardComponents/MultiplayerToggle.vue';
 import Pomodoro from '@/components/LearnComponents/Pomodoro.vue';
 import { getTodayDate, addDays, addMonths, weekDates, monthGridDates } from '../date.js'
-import { mapState } from 'vuex';
-import { getList, createList } from '../api.js';
-import { loadRules, loadLocal, applyRules, saveRules, recordCreated } from '../recurring.js';
+import { getList } from '../api.js';
+import dayLists from '../mixins/dayLists.js';
 
-const DASHBOARD_LIST_STORAGE_PREFIX = 'dashboard-list-object:';
 const CALENDAR_VIEW_STORAGE_KEY = 'dashboard:calendarView';
-const CALENDAR_VIEWS = ['day', 'week', 'month', 'board'];
+// (the kanban board moved to its own page, /board, in T-011; a stored 'board' falls back to 'day')
+const CALENDAR_VIEWS = ['day', 'week', 'month'];
 const RANGE_FETCH_CONCURRENCY = 6;
 
 /** Map over items with at most `limit` promises in flight. */
@@ -123,27 +117,25 @@ async function mapLimit(items, limit, fn) {
 
 export default {
   name: 'DashboardWorld',
+  // dailyLists / currentDate and their loading + saving come from the dayLists mixin
+  mixins: [dayLists],
   components: {
     Pomodoro,
     ListElement,
     DailyCalendar,
     WeekCalendar,
     MonthCalendar,
-    KanbanBoard,
     DateInput,
     MultiplayerToggle,
   },
   data() {
     return {
       colors: colors,
-      dailyLists: [],
-      currentDate: getTodayDate(),
       isChecked: false,
       isMobile: false,
       activeMobileView: 'list', // 'list' or 'calendar' when on mobile
       touchStartX: 0,
       touchStartY: 0,
-      backendSaveTimers: {},
       calendarView: CALENDAR_VIEWS.includes(localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY))
         ? localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY)
         : 'day',
@@ -151,20 +143,12 @@ export default {
         { key: 'day', label: 'Day' },
         { key: 'week', label: 'Week' },
         { key: 'month', label: 'Month' },
-        { key: 'board', label: 'Board' },
       ],
       rangeLists: {},   // date -> lists, for the week/month views
-      // Backend saves are held per date until that date's backend data has loaded, so the
-      // default list the UI creates while loading can't overwrite the real saved lists.
-      backendLoaded: {},  // date -> true once refreshFromBackend finished for it
-      heldSaves: {},      // date -> list object waiting for the backend load
-      recurringSynced: false, // recurring-task rules fetched from the backend this visit (T-006)
       rangeLoadId: 0,
     };
   },
   computed: {
-    ...mapState(['isAuthenticated', 'user']),
-
     rangeDates() {
       if (this.calendarView === 'week') return weekDates(this.currentDate);
       if (this.calendarView === 'month') return monthGridDates(this.currentDate);
@@ -198,24 +182,6 @@ export default {
     },
   },
   watch: {
-    dailyLists: {
-      deep: true,
-      handler() {
-        if (this.currentDate) {
-          this.persistDateState(this.currentDate);
-        }
-      },
-    },
-    async currentDate(newDate, oldDate) {
-      if (oldDate && newDate !== oldDate) {
-        await this.persistDateState(oldDate);
-        this.clearDashboardState();
-      }
-
-      if (newDate) {
-        this.loadDateState(newDate);
-      }
-    },
     rangeDates(newDates, oldDates) {
       if (newDates.join() !== (oldDates || []).join()) this.loadRange();
     },
@@ -243,7 +209,6 @@ export default {
       this.shiftPeriod(1);
     },
     shiftPeriod(direction) {
-      // (the board shows one day, so it moves by a day like the day view)
       if (this.calendarView === 'week') this.currentDate = addDays(this.currentDate, 7 * direction);
       else if (this.calendarView === 'month') this.currentDate = addMonths(this.currentDate, direction);
       else this.currentDate = addDays(this.currentDate, direction);
@@ -341,251 +306,15 @@ export default {
         this.activeMobileView = 'list';
       }
     },
-    getStorageKey(date) {
-      return `${DASHBOARD_LIST_STORAGE_PREFIX}${date}`;
-    },
-    getStoredList(date) {
-      try {
-        const raw = localStorage.getItem(this.getStorageKey(date));
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        if (!parsed || !Array.isArray(parsed.lists)) return null;
-        return parsed;
-      } catch (error) {
-        console.warn('Failed to read stored dashboard list:', error);
-        return null;
-      }
-    },
-    extractTimestamp(listObject) {
-      if (!listObject) return null;
-      return listObject.timestamp || listObject.updated_at || null;
-    },
-    areListsEqual(a, b) {
-      if (!Array.isArray(a) || !Array.isArray(b)) return false;
-      return JSON.stringify(a) === JSON.stringify(b);
-    },
-    buildListObject(date, lists, timestamp) {
-      return {
-        parent_page: 'dashboard',
-        date,
-        lists,
-        timestamp: timestamp || new Date().toISOString(),
-      };
-    },
-    scheduleBackendSave(listObject) {
-      // If the user is not authenticated, we still persist to
-      // localStorage but we skip any backend calls. This ensures
-      // offline/unauthenticated usage works purely from cache.
-      if (!this.isAuthenticated) {
-        return;
-      }
-
-      try {
-        if (!listObject || !listObject.date) return;
-
-        const dateKey = listObject.date;
-
-        if (!this.backendLoaded[dateKey]) {
-          this.heldSaves[dateKey] = listObject;
-          return;
-        }
-
-        if (!this.backendSaveTimers) {
-          this.backendSaveTimers = {};
-        }
-
-        const existingTimer = this.backendSaveTimers[dateKey];
-        if (existingTimer) {
-          clearTimeout(existingTimer);
-        }
-
-        this.backendSaveTimers[dateKey] = setTimeout(async () => {
-          try {
-            await this.$store.dispatch('checkAuth');
-            await createList(listObject);
-            console.info('[dashboard] saved lists to backend (debounced)', {
-              date: listObject.date,
-              timestamp: listObject.timestamp,
-            });
-          } catch (error) {
-            console.warn('Failed to persist dashboard state to backend:', error);
-          } finally {
-            if (this.backendSaveTimers && this.backendSaveTimers[dateKey]) {
-              delete this.backendSaveTimers[dateKey];
-            }
-          }
-        }, 1500);
-      } catch (error) {
-        console.warn('Failed to schedule backend save:', error);
-      }
-    },
-    async persistDateState(date) {
-      try {
-        const normalized = this.normalizeLists(
-          Array.isArray(this.dailyLists) ? this.dailyLists : []
-        );
-        const stored = this.getStoredList(date);
-        const storedLists = stored && Array.isArray(stored.lists)
-          ? this.normalizeLists(stored.lists)
-          : null;
-
-        // If we have never stored anything for this date on this device
-        // and the current normalized lists are empty, treat this as
-        // "no data yet" and avoid persisting an empty payload.
-        // This prevents a brand-new device (or tab) from overwriting
-        // an existing non-empty list in the backend with an empty one
-        // before the backend data has finished loading.
-        if ((!storedLists || storedLists.length === 0) && normalized.length === 0) {
-          return;
-        }
-
-        if (storedLists && this.areListsEqual(normalized, storedLists) && this.extractTimestamp(stored)) {
-          return;
-        }
-
-        const listObject = this.buildListObject(date, normalized);
-
-        localStorage.setItem(this.getStorageKey(date), JSON.stringify(listObject));
-        console.info('[dashboard] saved lists to localStorage', {
-          date,
-          timestamp: listObject.timestamp,
-        });
-
-        this.scheduleBackendSave(listObject);
-      } catch (error) {
-        console.warn('Failed to persist dashboard state:', error);
-      }
-    },
-    clearDashboardState() {
-      this.dailyLists = [];
-    },
-    hydrateFromLocalStorage(date) {
-      try {
-        const parsed = this.getStoredList(date);
-        if (!parsed) return false;
-
-        if (Array.isArray(parsed.lists)) {
-          this.dailyLists = JSON.parse(JSON.stringify(parsed.lists));
-          console.info('[dashboard] loaded lists from localStorage', {
-            date,
-            timestamp: this.extractTimestamp(parsed),
-          });
-          return true;
-        }
-      } catch (error) {
-        console.warn('Failed to hydrate dashboard state:', error);
-      }
-
-      return false;
-    },
-    normalizeLists(lists) {
-      return lists.map((list, index) => ({
-        title: list.title || `List ${index + 1}`,
-        items: Array.isArray(list.items) ? list.items : [],
-        visible: list.visible !== false,
-        color: list.color || '#2196f3',
-      }));
-    },
-    // Called when a date's backend load is done. If the backend had lists for the date they
-    // win (they were just applied), so a save held during loading is dropped; otherwise the
-    // held save (e.g. a new list for an empty day) goes ahead.
-    finishBackendLoad(date, backendHadLists) {
-      this.backendLoaded[date] = true;
-      const held = this.heldSaves[date];
-      delete this.heldSaves[date];
-      if (held && !backendHadLists) this.scheduleBackendSave(held);
-    },
-    async refreshFromBackend(date) {
-      // When the user is not authenticated, we rely solely on
-      // localStorage and skip backend calls.
-      if (!this.isAuthenticated) {
-        return;
-      }
-
-      let backendHadLists = false;
-      try {
-        await this.$store.dispatch('checkAuth');
-        const response = await getList({ parent_page: 'dashboard', date });
-        const data = response && response.data;
-
-        if (data && Array.isArray(data.lists)) {
-          backendHadLists = true;
-          const normalized = this.normalizeLists(data.lists);
-          const stored = this.getStoredList(date);
-          const storedLists = stored && Array.isArray(stored.lists)
-            ? this.normalizeLists(stored.lists)
-            : null;
-
-          if (storedLists && this.areListsEqual(normalized, storedLists)) {
-            if (!this.extractTimestamp(stored)) {
-              const listObject = this.buildListObject(
-                date,
-                storedLists,
-                this.extractTimestamp(data)
-              );
-              localStorage.setItem(this.getStorageKey(date), JSON.stringify(listObject));
-              console.info('[dashboard] saved lists to localStorage (timestamp backfill)', {
-                date,
-                timestamp: listObject.timestamp,
-              });
-            }
-            return;
-          }
-
-          this.dailyLists = normalized;
-          const listObject = this.buildListObject(
-            date,
-            normalized,
-            this.extractTimestamp(data)
-          );
-          localStorage.setItem(this.getStorageKey(date), JSON.stringify(listObject));
-          console.info('[dashboard] loaded lists from backend', {
-            date,
-            timestamp: listObject.timestamp,
-          });
-        }
-      } catch (error) {
-        console.warn('Failed to refresh dashboard lists:', error);
-      } finally {
-        this.finishBackendLoad(date, backendHadLists);
-      }
-    },
-    async loadDateState(date) {
-      this.hydrateFromLocalStorage(date);
-      await this.refreshFromBackend(date);
-      await this.applyRecurringTasks(date);
-    },
-    // Add today's/future recurring-task instances to the day once its data has loaded (T-006).
-    async applyRecurringTasks(date) {
-      try {
-        // Sync with the backend once per visit; afterwards the local copy is always current
-        // (every save writes it), including rules created from the item editor meanwhile.
-        const state = this.recurringSynced ? loadLocal() : await loadRules(this.isAuthenticated);
-        this.recurringSynced = true;
-        if (date !== this.currentDate) return;
-        const { lists, created } = applyRules(this.dailyLists, date, state);
-        if (!created.length) return;
-        this.dailyLists = lists; // persisted (localStorage + backend) by the dailyLists watcher
-        await saveRules(recordCreated(state, created, date), this.isAuthenticated);
-      } catch (error) {
-        console.warn('Failed to apply recurring tasks:', error);
-      }
-    },
   },
   mounted() {
+    // (the mixin's mounted hook already started loading currentDate)
     this.updateIsMobile();
     window.addEventListener('resize', this.updateIsMobile);
-    this.loadDateState(this.currentDate);
     if (this.calendarView !== 'day') this.loadRange();
   },
   beforeUnmount() {
     window.removeEventListener('resize', this.updateIsMobile);
-    if (this.backendSaveTimers) {
-      Object.values(this.backendSaveTimers).forEach((timerId) => {
-        clearTimeout(timerId);
-      });
-      this.backendSaveTimers = {};
-    }
   }
 };
 </script>

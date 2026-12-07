@@ -1,0 +1,187 @@
+// Backlog (T-011): tasks that aren't on any day yet.
+//
+// Item shape (T-012 will add description, attempts, ...):
+//   { id, textString, createdAt }
+//
+// Storage: like the recurring rules, one hidden "list object" saved through the existing lists
+// API (parent_page 'backlog', fixed date), so no database migration is needed and it syncs per
+// user. A local copy (localStorage 'backlog') makes it work logged out and loads instantly; the
+// newer copy (by updatedAt) wins on load.
+
+import { getList, createList } from './api.js';
+import { getTodayDate } from './date.js';
+import { readStoredDay, normalizeLists, buildListObject, dayStorageKey } from './mixins/dayLists.js';
+
+export const BACKLOG_PARENT_PAGE = 'backlog';
+export const BACKLOG_DATE = '2000-01-01';
+const STORAGE_KEY = 'backlog';
+const DEFAULT_LIST_TITLE = 'Daily List'; // what the dashboard calls a day's first list
+const DEFAULT_ESTIMATE_MINUTES = 30;
+
+export function emptyBacklog() {
+  return { items: [], updatedAt: null };
+}
+
+function newId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+  return `b-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function newBacklogItem(text) {
+  return { id: newId(), textString: String(text || '').trim(), createdAt: new Date().toISOString() };
+}
+
+function normalize(raw) {
+  const state = emptyBacklog();
+  if (!raw || typeof raw !== 'object') return state;
+  state.items = Array.isArray(raw.items)
+    ? raw.items.filter((i) => i && String(i.textString || '').trim()).map((i) => ({ ...i, id: i.id || newId() }))
+    : [];
+  state.updatedAt = raw.updatedAt || null;
+  return state;
+}
+
+function toListObject(state) {
+  return {
+    parent_page: BACKLOG_PARENT_PAGE,
+    date: BACKLOG_DATE,
+    lists: [{ title: 'Backlog', visible: false, color: '#000000', items: state.items }],
+    timestamp: state.updatedAt || new Date().toISOString(),
+  };
+}
+
+function fromListObject(obj) {
+  const list = obj && Array.isArray(obj.lists) ? obj.lists[0] : null;
+  if (!list) return null;
+  return normalize({ items: list.items, updatedAt: obj.timestamp });
+}
+
+export function loadLocalBacklog() {
+  try {
+    return normalize(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'));
+  } catch (e) {
+    return emptyBacklog();
+  }
+}
+
+function saveLocal(state) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+// Backend saves run one at a time, in order, so a quick burst of edits can't land out of order
+// (the last request to arrive is what the backend keeps).
+let saveChain = Promise.resolve();
+function queueBackendSave(state) {
+  const run = saveChain.then(() => createList(toListObject(state)));
+  saveChain = run.catch(() => {});
+  return run;
+}
+
+/** Load the backlog: local copy, then the backend copy if logged in (newer wins). */
+export async function loadBacklog(isAuthenticated) {
+  const local = loadLocalBacklog();
+  if (!isAuthenticated) return local;
+  let remote;
+  try {
+    const response = await getList({ parent_page: BACKLOG_PARENT_PAGE, date: BACKLOG_DATE });
+    remote = fromListObject(response && response.data);
+  } catch (e) {
+    return local;
+  }
+  const localIsNewer = local.updatedAt && (!remote || !remote.updatedAt || local.updatedAt > remote.updatedAt);
+  if (localIsNewer) {
+    // edits made offline (or whose backend save failed): push them up
+    queueBackendSave(local).catch((e) => console.warn('Failed to sync the backlog to the backend:', e));
+    return local;
+  }
+  const state = remote || local;
+  saveLocal(state);
+  return state;
+}
+
+/**
+ * Save the backlog locally and (if logged in) to the backend. Returns the saved state.
+ * A failed backend save is logged; the local copy is newer, so the next load pushes it again.
+ */
+export async function saveBacklog(state, isAuthenticated) {
+  const next = { ...normalize(state), updatedAt: new Date().toISOString() };
+  saveLocal(next);
+  if (isAuthenticated) {
+    try {
+      await queueBackendSave(next);
+    } catch (e) {
+      console.warn('Failed to save the backlog to the backend:', e);
+    }
+  }
+  return next;
+}
+
+// ── moving a backlog task onto a day ─────────────────────────────────────
+
+function formatTime(totalMinutes) {
+  const t = Math.max(0, Math.min(totalMinutes, 24 * 60 - 1));
+  const h = Math.floor(t / 60);
+  const m = t % 60;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}${h >= 12 ? 'pm' : 'am'}`;
+}
+
+/**
+ * The day-list item made from a backlog task. Today it starts at the next quarter hour, other
+ * days at 9:00am (so it lands somewhere sensible on the day calendar); 30 minutes long.
+ */
+export function dayItemFromBacklog(backlogItem, date, now = new Date()) {
+  let start = 9 * 60;
+  if (date === getTodayDate()) {
+    start = Math.min(Math.ceil((now.getHours() * 60 + now.getMinutes()) / 15) * 15, 23 * 60 + 30);
+  }
+  const startTime = formatTime(start);
+  return {
+    textString: backlogItem.textString,
+    scheduledCheckbox: true,
+    scheduledDate: date,
+    scheduledTime: startTime,
+    scheduledStartTime: startTime,
+    scheduledEndTime: formatTime(start + DEFAULT_ESTIMATE_MINUTES),
+    taskTimeEstimate: DEFAULT_ESTIMATE_MINUTES,
+    recurringTask: false,
+    recurringFrequency: null,
+    dueDateCheckbox: false,
+    dueDate: null,
+    complete: false,
+    backlogId: backlogItem.id,
+  };
+}
+
+/**
+ * `lists` with `item` added to the first list (a list is created if there is none). A lone
+ * empty placeholder row the list UI adds is replaced rather than kept.
+ */
+export function addItemToLists(lists, item) {
+  const next = normalizeLists(lists).map((l) => ({ ...l, items: [...l.items] }));
+  if (!next.length) next.push({ title: DEFAULT_LIST_TITLE, items: [], visible: true, color: '#2196f3' });
+  const target = next.find((l) => l.visible !== false) || next[0];
+  if (target.items.length === 1 && !String(target.items[0]?.textString || '').trim()) target.items = [];
+  target.items.push({ ...item, color: item.color || target.color });
+  return next;
+}
+
+/**
+ * Append `item` to a day that isn't open in the UI. The day is loaded first (the backend copy
+ * when logged in, which is what the dashboard would show; else the local copy), so nothing that
+ * day already had is overwritten. Throws if the day can't be loaded or saved; then nothing has
+ * changed.
+ */
+export async function appendItemToDay(date, item, isAuthenticated) {
+  const stored = readStoredDay(date);
+  let base = stored ? stored.lists : [];
+  if (isAuthenticated) {
+    const response = await getList({ parent_page: 'dashboard', date }); // throws on failure
+    const data = response && response.data;
+    if (data && Array.isArray(data.lists)) base = data.lists;
+  }
+  const listObject = buildListObject(date, addItemToLists(base, item));
+  if (isAuthenticated) await createList(listObject); // backend first: a local-only change would be
+  //                                                    replaced by the backend copy on next load
+  localStorage.setItem(dayStorageKey(date), JSON.stringify(listObject));
+  return listObject;
+}
