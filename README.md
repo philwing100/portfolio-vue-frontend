@@ -80,7 +80,9 @@ src/ (Vue) ──npm run build──► dist/ ──cap sync──► android/ �
 - **Node >= 24** for the Capacitor CLI (`engines` is 26.x; the web build and tests also run on 22). With an older
   system Node, put a newer one first on `PATH` or set `CAP_NODE=<path to node.exe>` for `npm run ci` / `android:dev`.
 - **JDK 21** (`JAVA_HOME`) and the **Android SDK** (`ANDROID_HOME`, with `platform-tools`, `platforms;android-37`,
-  `build-tools`). Android Studio installs both; keep the SDK on D:.
+  `build-tools`). Keep the SDK on D:: `powershell -ExecutionPolicy Bypass -File scripts\setup-android-sdk.ps1` installs it
+  into `D:\Dev	oolsndroid-sdk` without Android Studio (asks you to accept the SDK licenses) and keeps Gradle's
+  cache in `D:\Dev\.gradle`. Android Studio works too (`npm run android:open`).
 
 ### Commands
 
