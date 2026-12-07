@@ -17,18 +17,24 @@
         @keydown.enter="$emit('select-date', cell.date)"
       >
         <div class="cell-day">{{ cell.day }}</div>
-        <div
+        <component
+          :is="item.google && item.htmlLink ? 'a' : 'div'"
           v-for="item in cell.items.slice(0, maxVisible)"
           :key="item.key"
+          v-bind="itemAttrs(item)"
           class="month-item"
-          :class="{ 'event-complete': item.complete }"
-          :title="`${item.timeLabel} ${item.text}`.trim()"
-          data-testid="month-item"
+          :class="{ 'event-complete': item.complete, 'gcal-event': item.google }"
+          :title="item.title || `${item.timeLabel} ${item.text}`.trim()"
+          @click="item.google && $event.stopPropagation()"
         >
-          <span class="dot" :style="{ backgroundColor: item.color }"></span>
+          <span
+            class="dot"
+            :class="{ 'gcal-dot': item.google }"
+            :style="item.google ? { borderColor: item.color } : { backgroundColor: item.color }"
+          ></span>
           <span v-if="item.timeLabel" class="item-time">{{ item.timeLabel }}</span>
           <span class="item-text">{{ item.text }}</span>
-        </div>
+        </component>
         <div v-if="cell.items.length > maxVisible" class="more" data-testid="month-more">
           +{{ cell.items.length - maxVisible }} more
         </div>
@@ -40,6 +46,7 @@
 <script>
 import { describeDate, getTodayDate } from '../../date.js';
 import { itemsByDate } from './calendarItems.js';
+import { mergeDayItems } from './googleCalendarItems.js';
 
 export default {
   name: 'MonthCalendar',
@@ -48,6 +55,7 @@ export default {
     dates: { type: Array, required: true },         // 42 grid dates (Mon-start weeks)
     listsByDate: { type: Object, required: true },  // date -> lists
     maxVisible: { type: Number, default: 3 },       // items per cell before "+N more"
+    googleItems: { type: Object, default: () => ({}) }, // date -> read-only Google items (T-009)
   },
   emits: ['select-date'],
   data() {
@@ -67,8 +75,17 @@ export default {
         date,
         day: describeDate(date).day,
         inMonth: date.slice(0, 7) === month,
-        items: byDate[date] || [],
+        items: mergeDayItems(byDate[date], this.googleItems[date]),
       }));
+    },
+  },
+  methods: {
+    // Google items link to the event in Google Calendar (new tab) instead of opening the day.
+    itemAttrs(item) {
+      if (!item.google) return { 'data-testid': 'month-item' };
+      const attrs = { 'data-testid': 'month-item', 'data-google': 'true', draggable: 'false' };
+      if (item.htmlLink) Object.assign(attrs, { href: item.htmlLink, target: '_blank', rel: 'noopener noreferrer' });
+      return attrs;
     },
   },
 };
@@ -146,6 +163,14 @@ export default {
   border-radius: 50%;
 }
 .item-time { opacity: 0.8; }
+/* Google Calendar events (T-009): hollow dot in the Google colour, read-only link */
+.month-item.gcal-event { color: inherit; text-decoration: none; border-radius: 0.2rem; }
+.month-item.gcal-event:hover { background-color: var(--secondaryColor); }
+.month-item .dot.gcal-dot {
+  box-sizing: border-box;
+  border: 2px solid;
+  background-color: transparent;
+}
 .item-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--accentColor); }
 .more { font-size: 0.7rem; opacity: 0.8; }
 .event-complete { opacity: 0.55; text-decoration: line-through; }
