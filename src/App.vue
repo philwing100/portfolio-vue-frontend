@@ -1,8 +1,5 @@
 <template>
   <SideBar />
-  <div class="everythingElse">
-
-  </div>
 </template>
 
 <script>
@@ -232,7 +229,4 @@ html {
   -moz-osx-font-smoothing: grayscale;
 }
 
-.everythingElse {
-  padding-left: 12.5rem; /* 200px = 12.5rem */
-}
 </style>

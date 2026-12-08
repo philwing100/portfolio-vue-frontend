@@ -49,3 +49,76 @@ export function getTodayDate() {
     return `${year}-${month}-${day}`;
   }
   
+// ── Calendar range helpers (YYYY-MM-DD strings, timezone-safe) ──────────────
+
+function parseYmd(ymd) {
+  const [y, m, d] = String(ymd).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+function formatYmd(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+/** ymd + n days */
+export function addDays(ymd, n) {
+  const d = parseYmd(ymd);
+  d.setUTCDate(d.getUTCDate() + n);
+  return formatYmd(d);
+}
+
+/** ymd + n months, clamped to the last day of the target month */
+export function addMonths(ymd, n) {
+  const d = parseYmd(ymd);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, lastDay));
+  return formatYmd(d);
+}
+
+/** Monday of the week containing ymd (weeks start on Monday, like DaysOfTheWeek) */
+export function startOfWeek(ymd) {
+  const d = parseYmd(ymd);
+  const offset = (d.getUTCDay() + 6) % 7; // Mon=0 … Sun=6
+  return addDays(ymd, -offset);
+}
+
+/** The 7 dates (Mon–Sun) of the week containing ymd */
+export function weekDates(ymd) {
+  const start = startOfWeek(ymd);
+  return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+}
+
+/** 42 dates (6 Monday-start weeks) covering the month of ymd, for a month grid */
+export function monthGridDates(ymd) {
+  const first = ymd.slice(0, 8) + '01';
+  const start = startOfWeek(first);
+  return Array.from({ length: 42 }, (_, i) => addDays(start, i));
+}
+
+/** Day-of-week short name and day number, e.g. { weekday: 'Mon', day: 7, month: 'Dec' } */
+export function describeDate(ymd) {
+  const d = parseYmd(ymd);
+  return {
+    weekday: d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }),
+    day: d.getUTCDate(),
+    month: d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }),
+    monthLong: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
+  };
+}
+
+/** 'h:mmam' / 'h:mm am' / 'H:mm' → minutes after midnight, or null if not a time */
+export function timeToMinutes(time) {
+  if (!time) return null;
+  const m = String(time).trim().match(/^(\d{1,2}):(\d{2})\s*(am|pm)?$/i);
+  if (!m) return null;
+  let h = parseInt(m[1], 10);
+  const min = parseInt(m[2], 10);
+  const period = m[3] && m[3].toLowerCase();
+  if (period === 'pm' && h !== 12) h += 12;
+  if (period === 'am' && h === 12) h = 0;
+  if (h > 23 || min > 59) return null;
+  return h * 60 + min;
+}

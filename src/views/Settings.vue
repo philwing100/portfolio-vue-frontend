@@ -22,6 +22,8 @@
       <Button :onClick="saveColors" variant="primary">Save</Button>
       <Button :onClick="revertColors" variant="secondary">Revert</Button>
     </div>
+    <RecurringTasksSettings />
+    <GoogleCalendarSettings />
     <TestingSettings />
   </div>
 </template>
@@ -29,6 +31,8 @@
 <script>
 import colorpicker from '@/components/SettingsComponents/ColorPicker.vue';
 import Button from '@/components/GeneralComponents/Button.vue';
+import RecurringTasksSettings from '@/components/SettingsComponents/RecurringTasksSettings.vue';
+import GoogleCalendarSettings from '@/components/SettingsComponents/GoogleCalendarSettings.vue';
 import TestingSettings from '@/components/SettingsComponents/TestingSettings.vue';
 
 export default {
@@ -36,6 +40,8 @@ export default {
   components: {
     colorpicker,
     Button,
+    RecurringTasksSettings,
+    GoogleCalendarSettings,
     TestingSettings,
   },
   data() {
@@ -109,6 +115,10 @@ export default {
 .settings-root {
   background: var(--primaryColor);
   color: var(--accentColor); /* was --primaryColor: the "Select Site Themes" heading was invisible (T-024) */
+  /* the page body doesn't scroll, so the settings page scrolls itself */
+  box-sizing: border-box;
+  height: calc(100vh - var(--app-topbar-height, 0px));
+  overflow-y: auto;
 }
 .ColorPickerContainer {
   margin-left: 1rem;

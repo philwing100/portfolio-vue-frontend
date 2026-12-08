@@ -76,7 +76,7 @@
   border-color: var(--accentColor);
   border-width: 0.0625rem;
   border-style: solid;
-  height: 90vh;
+  height: calc(90vh - var(--app-topbar-height, 0px));
   width: 25rem;
   /* Allow dropdowns/context menus inside to render fully */
   overflow: visible;

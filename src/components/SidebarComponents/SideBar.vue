@@ -1,46 +1,102 @@
 <template>
-  <div class="collapse-container">
-    <div @click="toggleWidth" class="collapse-icon"
-      :style="{ width: toggleButtonWidth + 'rem'}">
-      <div class="collapse-icon" :class="{ 'rotate-180': !toggleBar }">
-        >
-      </div>
-    </div>
-  </div>
-  <div :style="{ width: sidebarWidth + 'rem' }" class="sidebar">
-    <nav class="needPadding">
+  <!-- Mobile: a slim top bar holds the menu button, so it never sits on top of page controls -->
+  <div v-if="isMobile" class="sidebar-topbar"></div>
+
+  <button
+    type="button"
+    class="sidebar-toggle"
+    :class="{ open: isOpen }"
+    :aria-label="isOpen ? 'Close menu' : 'Open menu'"
+    :aria-expanded="String(isOpen)"
+    aria-controls="app-sidebar"
+    data-testid="sidebar-toggle"
+    @click="toggle"
+  >
+    <span class="toggle-bar"></span>
+    <span class="toggle-bar"></span>
+    <span class="toggle-bar"></span>
+  </button>
+
+  <aside
+    id="app-sidebar"
+    class="sidebar"
+    :class="{ open: isOpen, mobile: isMobile, resizing }"
+    :style="{ width: sidebarWidthPx + 'px' }"
+    data-testid="sidebar"
+  >
+    <nav v-show="isOpen" class="sidebar-nav" aria-label="Main">
       <router-link
-        v-for="(route, index) in routes"
+        v-for="route in routes"
+        :key="route.path + route.label"
         :to="route.path"
-        :key="index"
-        ref="routerLinks"
         class="sidebarItem"
-        :class="{ 'active': $route.path === route.path }"
-        @click="route.isAuth ? handleAuthClick : setActiveItem(route.path)"
+        :class="{ active: $route.path === route.path }"
+        @click="onNavClick(route, $event)"
       >
         {{ route.label }}
       </router-link>
     </nav>
-  </div>
-  <!-- Overlay: only on mobile when sidebar is open -->
-  <div
-    v-if="isMobile && !toggleBar"
-    class="sidebar-overlay"
-    @click="toggleWidth"
-  ></div>
-  <router-view :class="{ 'paddingWithSidebar': !toggleBar && !isMobile, 'paddingWithoutSidebar': toggleBar || isMobile }"></router-view>
+
+    <!-- Desktop: drag (or use arrow keys on) the edge to resize; double-click resets -->
+    <div
+      v-if="!isMobile && isOpen"
+      class="sidebar-resizer"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize sidebar"
+      :aria-valuenow="desktopWidth"
+      :aria-valuemin="MIN_WIDTH"
+      :aria-valuemax="MAX_WIDTH"
+      tabindex="0"
+      data-testid="sidebar-resizer"
+      @pointerdown="startResize"
+      @keydown="onResizerKey"
+      @dblclick="resetWidth"
+    ></div>
+  </aside>
+
+  <!-- Mobile backdrop: tap to close -->
+  <div v-if="isMobile && isOpen" class="sidebar-overlay" data-testid="sidebar-overlay" @click="close"></div>
+
+  <router-view class="app-content" :class="{ resizing }" :style="contentStyle"></router-view>
 </template>
 
 <script>
-import { ref, reactive, onMounted, onUnmounted, nextTick, computed } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useStore } from 'vuex';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
+
+// Layout sizes in px
+const MOBILE_BREAKPOINT = 768;
+const RAIL_WIDTH = 52;        // desktop collapsed: a slim rail that keeps the toggle
+const TOPBAR_HEIGHT = 52;     // mobile: bar that holds the toggle
+const MOBILE_WIDTH = 256;     // mobile drawer width
+const DEFAULT_WIDTH = 180;    // desktop expanded default
+const MIN_WIDTH = 160;
+const MAX_WIDTH = 400;
+const STORAGE_KEY = 'sidebar:desktop';
+const LEGACY_KEY = 'isSideBarExtended'; // old key; true meant "collapsed"
+
+const clampWidth = (w) => Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, w)));
+
+function loadDesktopState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (saved) return { open: saved.open !== false, width: clampWidth(saved.width || DEFAULT_WIDTH) };
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    if (legacy !== null) return { open: !JSON.parse(legacy), width: DEFAULT_WIDTH };
+  } catch (e) {
+    /* fall through to defaults */
+  }
+  return { open: true, width: DEFAULT_WIDTH };
+}
 
 export default {
   name: 'SideBar',
   setup() {
     const store = useStore();
     const router = useRouter();
+    const route = useRoute();
 
     const isAuthenticated = computed(() => store.state.isAuthenticated);
 
@@ -55,153 +111,136 @@ export default {
 
     const routes = computed(() => [
       ...baseRoutes,
-      {
-        path: '/login',
-        label: isAuthenticated.value ? 'Logout' : 'Login',
-        isAuth: true,
-      },
+      { path: '/login', label: isAuthenticated.value ? 'Logout' : 'Login', isAuth: true },
     ]);
 
-    const getColorVar = (name, fallback) =>
-      getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+    const initial = loadDesktopState();
+    const isMobile = ref(typeof window !== 'undefined' && window.innerWidth <= MOBILE_BREAKPOINT);
+    const desktopOpen = ref(initial.open);
+    const desktopWidth = ref(initial.width);
+    const mobileOpen = ref(false); // mobile always starts closed and is not persisted
+    const resizing = ref(false);
 
-    // Use reactive so updates propagate
-    const sidebarColors = reactive({
-      sideBar: '',
-      text: '',
-      hover: ''
+    const isOpen = computed(() => (isMobile.value ? mobileOpen.value : desktopOpen.value));
+
+    const sidebarWidthPx = computed(() => {
+      if (isMobile.value) return isOpen.value ? MOBILE_WIDTH : 0;
+      return isOpen.value ? desktopWidth.value : RAIL_WIDTH;
     });
 
-    const toggleBar = ref(false);
-    const sidebarWidth = ref(11.25);
-    const toggleButtonWidth = ref(11.25);
-    const isMobile = ref(false);
-    const activeItem = ref(null);
-    const routerLinks = ref([]);
+    const contentStyle = computed(() =>
+      isMobile.value
+        ? { paddingLeft: '0px', paddingTop: TOPBAR_HEIGHT + 'px' }
+        : { paddingLeft: sidebarWidthPx.value + 'px' }
+    );
 
-    const getOpenWidth = () => (isMobile.value ? 16 : 11.25);
-
-    const updateSidebarDimensions = () => {
-      const openWidth = getOpenWidth();
-      sidebarWidth.value = toggleBar.value ? 0 : openWidth;
-      toggleButtonWidth.value = toggleBar.value ? 3.125 : openWidth;
+    const saveDesktopState = () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ open: desktopOpen.value, width: desktopWidth.value }));
+      localStorage.removeItem(LEGACY_KEY);
     };
 
-    const toggleWidth = () => {
-      toggleBar.value = !toggleBar.value;
-      updateSidebarDimensions();
-      localStorage.setItem('isSideBarExtended', JSON.stringify(toggleBar.value));
+    const open = () => {
+      if (isMobile.value) mobileOpen.value = true;
+      else { desktopOpen.value = true; saveDesktopState(); }
     };
-
-    const setActiveItem = (item) => {
-      activeItem.value = item;
+    const close = () => {
+      if (isMobile.value) mobileOpen.value = false;
+      else { desktopOpen.value = false; saveDesktopState(); }
     };
+    const toggle = () => (isOpen.value ? close() : open());
 
-    const handleAuthClick = async (event) => {
-      if (!event) return;
-      event.preventDefault();
-
-      if (isAuthenticated.value) {
+    const onNavClick = async (item, event) => {
+      if (item.isAuth && isAuthenticated.value) {
+        event.preventDefault();
         try {
           await store.dispatch('logout');
-          await router.push({ name: 'Login' });
-        } catch (error) {
-          console.warn('Logout error from sidebar:', error);
+        } finally {
+          router.push({ name: 'Login' });
         }
-      } else {
-        router.push({ name: 'Login' });
       }
+      if (isMobile.value) mobileOpen.value = false;
     };
 
-    const handleEscapeKey = (event) => {
-      if (event.key === 'Escape') {
-        toggleWidth();
-      }
-    };
+    // Pages that size themselves with vh subtract this (see Dashboard.css).
+    watch(isMobile, (mobile) => {
+      document.documentElement.style.setProperty('--app-topbar-height', mobile ? TOPBAR_HEIGHT + 'px' : '0px');
+    }, { immediate: true });
 
-    const handleHover = (link) => {
-      link.style.backgroundColor = sidebarColors.hover;
-    };
+    // Any navigation closes the mobile drawer.
+    watch(() => route.fullPath, () => { mobileOpen.value = false; });
 
-    const handleMouseLeave = (link) => {
-      link.style.backgroundColor = '';
-      /*console.log('Sidebar Colors:', {
-        sideBar: sidebarColors.sideBar,
-        text: sidebarColors.text,
-        hover: sidebarColors.hover
-      });*/
+    // Escape closes the mobile drawer. It never opens anything.
+    const handleKeyup = (event) => {
+      if (event.key === 'Escape' && isMobile.value && mobileOpen.value) mobileOpen.value = false;
     };
 
     const updateIsMobile = () => {
-      if (typeof window === 'undefined') return;
-      isMobile.value = window.innerWidth <= 768;
-      updateSidebarDimensions();
+      const mobile = window.innerWidth <= MOBILE_BREAKPOINT;
+      if (mobile !== isMobile.value) {
+        isMobile.value = mobile;
+        mobileOpen.value = false;
+      }
+    };
+
+    // ── desktop resize ────────────────────────────────────────────────────
+    const onPointerMove = (event) => {
+      desktopWidth.value = clampWidth(event.clientX);
+    };
+    const stopResize = () => {
+      if (!resizing.value) return;
+      resizing.value = false;
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', stopResize);
+      saveDesktopState();
+    };
+    const startResize = (event) => {
+      event.preventDefault();
+      resizing.value = true;
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', stopResize);
+    };
+    const onResizerKey = (event) => {
+      const step = event.shiftKey ? 48 : 16;
+      if (event.key === 'ArrowRight') desktopWidth.value = clampWidth(desktopWidth.value + step);
+      else if (event.key === 'ArrowLeft') desktopWidth.value = clampWidth(desktopWidth.value - step);
+      else return;
+      event.preventDefault();
+      saveDesktopState();
+    };
+    const resetWidth = () => {
+      desktopWidth.value = DEFAULT_WIDTH;
+      saveDesktopState();
     };
 
     onMounted(() => {
-      // Now CSS variables are available
-      sidebarColors.sideBar = getColorVar('--primaryColor');
-      sidebarColors.text = getColorVar('--accentColor');
-      sidebarColors.hover = getColorVar('--secondaryColor');
-
-      document.addEventListener('keyup', handleEscapeKey);
-
-      updateIsMobile();
-
-      const storedSideBarBool = localStorage.getItem('isSideBarExtended');
-      if (storedSideBarBool !== null) {
-        toggleBar.value = JSON.parse(storedSideBarBool);
-        updateSidebarDimensions();
-      }
-
-      if (typeof window !== 'undefined') {
-        window.addEventListener('resize', updateIsMobile);
-      }
-
-      nextTick(() => {
-        routerLinks.value = Array.from(document.querySelectorAll('.sidebarItem'));
-
-        routerLinks.value.forEach((item) => {
-          item.style.color = sidebarColors.text;
-        });
-
-        routerLinks.value.forEach((link) => {
-          link.addEventListener('mouseenter', () => handleHover(link));
-          link.addEventListener('mouseleave', () => handleMouseLeave(link));
-        });
-      });
+      document.addEventListener('keyup', handleKeyup);
+      window.addEventListener('resize', updateIsMobile);
     });
 
     onUnmounted(() => {
-      document.removeEventListener('keyup', handleEscapeKey);
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('resize', updateIsMobile);
-      }
-      routerLinks.value.forEach((link) => {
-        link.removeEventListener('mouseenter', () => handleHover(link));
-        link.removeEventListener('mouseleave', () => handleMouseLeave(link));
-      });
+      document.removeEventListener('keyup', handleKeyup);
+      window.removeEventListener('resize', updateIsMobile);
+      stopResize();
     });
 
     return {
       routes,
-      toggleBar,
-      sidebarWidth,
-      toggleButtonWidth,
-      toggleWidth,
-      activeItem,
-      setActiveItem,
-      sidebarColors,
-      routerLinks,
       isMobile,
-      handleAuthClick,
-      isAuthenticated,
+      isOpen,
+      resizing,
+      desktopWidth,
+      sidebarWidthPx,
+      contentStyle,
+      toggle,
+      close,
+      onNavClick,
+      startResize,
+      onResizerKey,
+      resetWidth,
+      MIN_WIDTH,
+      MAX_WIDTH,
     };
   },
-  beforeRouteUpdate(to, from, next) {
-    this.setActiveItem(to.path);
-    next();
-  }
 };
 </script>
 
@@ -212,92 +251,123 @@ export default {
   z-index: 4;
   top: 0;
   left: 0;
-  overflow-x: hidden;
-  transition: 0.4s ease-out;
-  padding-top: 0.625rem;
-  /* 10px */
+  overflow: hidden;
+  transition: width 0.3s ease-out;
   display: flex;
   flex-direction: column;
   background-color: var(--primaryColor);
 }
 
-.sidebarItem {
-  width: 100%;
-  padding: 0.625rem 0 0.625rem 0.625rem;
-  /* 10px */
-  white-space: nowrap;
-  text-decoration: none;
-  font-size: 1.25rem;
-  /* 20px */
-  display: block;
-  transition: 0.3s ease-out;
-  color: var(--accentColor);
+.sidebar.mobile {
+  z-index: 5; /* above the backdrop */
 }
 
-.sidebarItem.active {
-  border-radius: 0.75rem;
-  /* 12px */
-  width: 85%;
-  padding-left: 0.9375rem;
-  /* 15px */
-  padding-right: 0.3125rem;
-  /* 5px */
-  background-color: var(--secondaryColor);
-  /* Use CSS var for hover color */
-  color: var(--accentColor);
-}
-
-.needPadding {
-  padding-top: 1.875rem;
-  /* 30px */
-}
-
-.paddingWithoutSidebar {
-  padding-left: 0;
-  transition: 0.4s ease-out;
-}
-
-.paddingWithSidebar {
-  padding-left: 11.25rem;
-  /* 180px */
-  transition: 0.4s ease-out;
-}
-
-.collapse-icon {
-  cursor: pointer;
-  display: flex;
-  font-size: 1.25rem;
-  /* 20px */
-  color: var(--accentColor);
-  justify-content: center;
-  transition: 0.3s ease-out;
-}
-
-.collapse-container {
-  padding-top: 0.5rem;
-  /* 15px */
-  position: fixed;
-  top: 0;
-  left: 0;
-  justify-content: center;
-  z-index: 5;
-  background-color: var(--primaryColor);
-  border-bottom-right-radius: 0.5rem;
+.sidebar.resizing,
+.app-content.resizing {
+  transition: none;
   user-select: none;
 }
 
-.rotate-180 {
-  transform: rotate(180deg);
+.sidebar-nav {
+  padding-top: 3.5rem; /* room for the toggle */
+  overflow-y: auto;
 }
 
-.standout {
-  background-color: red;
+.sidebarItem {
+  display: block;
+  margin: 0.125rem 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: none;
+  font-size: 1.25rem;
+  color: var(--accentColor);
+  transition: background-color 0.2s ease-out;
+}
+
+.sidebarItem:hover,
+.sidebarItem:focus-visible,
+.sidebarItem.active {
+  background-color: var(--secondaryColor);
+  color: var(--accentColor);
+}
+
+.sidebar-toggle {
+  position: fixed;
+  top: 0.25rem;
+  left: 0.25rem;
+  z-index: 6;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--accentColor);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.sidebar-toggle:hover,
+.sidebar-toggle:focus-visible {
+  background-color: var(--secondaryColor);
+}
+
+.toggle-bar {
+  display: block;
+  width: 22px;
+  height: 2px;
+  border-radius: 1px;
+  background-color: currentColor;
+  transition: transform 0.25s ease-out, opacity 0.2s ease-out;
+}
+
+/* Hamburger turns into an X when open */
+.sidebar-toggle.open .toggle-bar:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+.sidebar-toggle.open .toggle-bar:nth-child(2) { opacity: 0; }
+.sidebar-toggle.open .toggle-bar:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+
+.sidebar-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 52px;
+  z-index: 3;
+  background-color: var(--primaryColor);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.sidebar-resizer:hover,
+.sidebar-resizer:focus-visible {
+  background-color: var(--secondaryColor);
+  outline: none;
+}
+
+.app-content {
+  transition: padding-left 0.3s ease-out;
 }
 
 .sidebar-overlay {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.45);
-  z-index: 3;
+  z-index: 4; /* covers page controls in the menu bar, under the drawer */
 }
 </style>

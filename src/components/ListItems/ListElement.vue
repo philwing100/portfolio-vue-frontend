@@ -105,9 +105,9 @@
                   @select="handleRecurringSelect"
                 >
                   <template #trigger>
-                    <button class="recurring-btn">
+                    <button class="recurring-btn" data-testid="repeat-button">
                       <i class="fa-solid fa-repeat"></i>
-                      {{ editingTemp.recurringTask ? (editingTemp.recurringFrequency || 'recurring') : 'recurring?' }}
+                      {{ editingTemp.recurringTaskId ? `repeats ${repeatLabel(editingTemp.recurringFrequency)}` : 'repeat?' }}
                     </button>
                   </template>
                 </ContextMenu>
@@ -136,9 +136,11 @@ import TimeInput from './TimeInput.vue';
 import MinuteInput from './MinuteInput.vue';
 import './ListElement.css';
 import { getTodayDate } from '../../date.js';
+import { newItemId } from '../../itemIds.js';
 import { mapState } from 'vuex';
 import { debounce } from 'lodash';
 import ContextMenu from '../ContextMenu.vue';
+import { upsertRule, loadRules, saveRules, recordCreated, weekdayBit } from '../../recurring.js';
 
 const debouncedEmitLists = debounce((emitFn) => {
   emitFn();
@@ -180,7 +182,7 @@ export default {
       lastCall: 0,
       editingIndex: null,
       editingTemp: null,
-      isInternalUpdate: false,
+      lastEmitted: null, // JSON of the lists this component last emitted (T-008)
       editingListIndex: null,
       pomodoroChannel: null,
     };
@@ -188,8 +190,10 @@ export default {
   watch: {
     modelValue: {
       handler(newValue) {
-        if (this.isInternalUpdate) {
-          this.isInternalUpdate = false;
+        // Ignore only the echo of our own emit. (A one-shot "internal update" flag used to
+        // swallow the next change whatever it was, e.g. the day's data arriving in the same
+        // tick as the first emit, leaving a blank list that was then saved over the data.)
+        if (this.lastEmitted !== null && JSON.stringify(newValue) === this.lastEmitted) {
           return;
         }
 
@@ -305,12 +309,18 @@ export default {
     incompleteItems() {
       return this.currentItems.filter((item) => !item.complete);
     },
+    // "Repeat" shortcut: creates a real recurring-task rule from this item (T-006).
+    // Rules are managed under Settings → Recurring tasks.
     recurringItems() {
-      return [
-        { label: 'Daily', value: 'daily' },
-        { label: 'Weekly', value: 'weekly' },
-        { label: 'Monthly', value: 'monthly' },
+      const items = [
+        { label: 'Repeat daily', value: 'daily' },
+        { label: 'Repeat weekly (this weekday)', value: 'weekly' },
+        { label: 'Repeat monthly (this day)', value: 'monthly' },
       ];
+      if (this.editingTemp && this.editingTemp.recurringTaskId) {
+        items.push({ label: 'Stop repeating', value: 'stop' });
+      }
+      return items;
     },
   },
   methods: {
@@ -463,8 +473,8 @@ export default {
     },
     
     emitLists() {
-      this.isInternalUpdate = true;
-      this.$emit("update:modelValue", JSON.parse(JSON.stringify(this.lists)));
+      this.lastEmitted = JSON.stringify(this.lists);
+      this.$emit("update:modelValue", JSON.parse(this.lastEmitted));
     },
 
     saveEditableText(index, event) {
@@ -616,6 +626,7 @@ export default {
       const endTime = this.getTimeAfterMinutes(startTime, estimatedMinutes);
 
       return {
+        itemId: newItemId(),
         textString: text || '',
         scheduledCheckbox: false,
         scheduledDate: this.initialDate,
@@ -632,7 +643,8 @@ export default {
         complete: false,
       };
     },
-    createItemWithExistingValues(text) {
+    // itemId: the id to keep (when this item continues an existing task), else a new one.
+    createItemWithExistingValues(text, itemId = null) {
       const base = this.currentItems[this.selectedItemIndex] || {};
 
       const listColor =
@@ -645,6 +657,7 @@ export default {
       const baseEnd = baseExplicitEnd || this.getTimeAfterMinutes(baseStart, baseEstimate);
 
       return {
+        itemId: itemId || newItemId(),
         textString: text,
         scheduledCheckbox: base.scheduledCheckbox || false,
         scheduledDate: base.scheduledDate || this.initialDate,
@@ -731,7 +744,11 @@ export default {
       // Preserve the original item's timing for the first part,
       // then start the new item at the previous item's end time.
       const baseItem = this.currentItems[index];
-      const firstItem = this.createItemWithExistingValues(textBeforeCaret);
+      // The part that keeps the original text keeps the task's id (and its Google event, T-010):
+      // the first part, unless the caret was at the very start (then the text moves down).
+      const firstKeepsId = textBeforeCaret.length > 0 || textAfterCaret.length === 0;
+      const baseId = baseItem && baseItem.itemId;
+      const firstItem = this.createItemWithExistingValues(textBeforeCaret, firstKeepsId ? baseId : null);
 
       const baseEstimate = Number(baseItem && baseItem.taskTimeEstimate) || 30;
       const baseStart =
@@ -740,7 +757,7 @@ export default {
       const baseExplicitEnd = baseItem && (baseItem.endingTime || baseItem.scheduledEndTime) || null;
       const baseEnd = baseExplicitEnd || this.getTimeAfterMinutes(baseStart, baseEstimate);
 
-      const secondItem = this.createItemWithExistingValues(textAfterCaret);
+      const secondItem = this.createItemWithExistingValues(textAfterCaret, firstKeepsId ? null : baseId);
       secondItem.scheduledTime = baseEnd;
       secondItem.scheduledStartTime = baseEnd;
       const secondEstimate = Number(secondItem.taskTimeEstimate) || baseEstimate;
@@ -763,8 +780,10 @@ export default {
         const currentText = event.target.innerText;
         const previousText = this.currentItems[index - 1].textString;
         const combinedText = previousText + currentText;
+        // Merged item keeps the previous item's id (or the current one's if the previous was empty).
+        const keepId = previousText ? this.currentItems[index - 1].itemId : this.currentItems[index].itemId;
 
-        this.currentItems.splice(index - 1, 1, this.createItemWithExistingValues(combinedText));
+        this.currentItems.splice(index - 1, 1, this.createItemWithExistingValues(combinedText, keepId));
         this.currentItems.splice(index, 1);
         this.selectedItemIndex = index - 1;
 
@@ -992,11 +1011,53 @@ export default {
       this.editingIndex = null;
       this.editingTemp = null;
     },
-    handleRecurringSelect(item) {
+    repeatLabel(type) {
+      return { daily: 'daily', weekly: 'weekly', monthly: 'monthly', interval: 'every few days' }[type] || '';
+    },
+    async handleRecurringSelect(choice) {
       if (!this.editingTemp) return;
-      this.editingTemp.recurringTask = true;
-      this.editingTemp.recurringFrequency = item.value;
       this.editingTemp.showRecurringMenu = false;
+      const item = this.currentItems[this.editingIndex];
+      if (!item) return;
+      const isAuth = !!this.$store.state.isAuthenticated;
+
+      if (choice.value === 'stop') {
+        if (item.recurringTaskId) {
+          const state = await loadRules(isAuth);
+          const rule = state.rules.find((r) => r.id === item.recurringTaskId);
+          if (rule) await upsertRule({ ...rule, active: false }, isAuth);
+        }
+        delete item.recurringTaskId;
+        delete item.recurringDate;
+        this.editingTemp.recurringTaskId = null;
+        this.editingTemp.recurringFrequency = null;
+        this.editingTemp.recurringTask = false;
+        return;
+      }
+
+      const date = item.scheduledDate || this.initialDate;
+      const { rule, state } = await upsertRule({
+        text: (item.textString || '').trim() || 'Recurring task',
+        listTitle: this.currentList.title || 'Daily List',
+        color: item.color || this.currentList.color || null,
+        startTime: item.scheduledStartTime || item.scheduledTime || '',
+        durationMinutes: Number(item.taskTimeEstimate) || 30,
+        startDate: date,
+        endDate: null,
+        type: choice.value,
+        days: weekdayBit(date),
+        intervalDays: 1,
+        dayOfMonth: Number(date.slice(8, 10)),
+        active: true,
+      }, isAuth);
+      // This item is the rule's instance for its own day, so the day doesn't get a second copy.
+      await saveRules(recordCreated(state, [rule.id], date), isAuth);
+
+      item.recurringTaskId = rule.id;
+      item.recurringDate = date;
+      this.editingTemp.recurringTaskId = rule.id;
+      this.editingTemp.recurringFrequency = choice.value;
+      this.editingTemp.recurringTask = true; // triggers syncEditingItemFromEditor -> saveList
     },
 
     deleteItem(index) {

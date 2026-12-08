@@ -5,12 +5,24 @@
       <div class="button-container">
         <!-- <MultiplayerToggle v-model="isChecked" label="Multiplayer"/>-->
         <!--Need to put these in a v-if is bound to the emits of multiplayer toggle-->
-        <div class="bigButton" id="previousDay" @click="decrementDay"
+        <div class="bigButton" id="previousDay" @click="previousPeriod" :title="`Previous ${calendarView}`"
           :style="{ 'background-color': 'var(--primaryColor)' }">&lt;&lt;</div>
         <DateInput :style="{ margin: '0rem', color: 'white' }" @date-selected="handleDateChange" v-model="currentDate" />
-        <div class="bigButton" id="nextDay" @click="incrementDay" :style="{ 'background-color': 'var(--primaryColor)' }">
+        <div class="bigButton" id="nextDay" @click="nextPeriod" :title="`Next ${calendarView}`" :style="{ 'background-color': 'var(--primaryColor)' }">
           >>
         </div>
+      </div>
+      <div class="view-switch" role="group" aria-label="Calendar view">
+        <button
+          v-for="view in calendarViews"
+          :key="view.key"
+          type="button"
+          class="view-switch-button"
+          :class="{ active: calendarView === view.key }"
+          :aria-pressed="String(calendarView === view.key)"
+          :data-testid="`view-${view.key}`"
+          @click="setCalendarView(view.key)"
+        >{{ view.label }}</button>
       </div>
     </div>
 
@@ -21,11 +33,33 @@
         @touchend="handleTouchEnd"
       >
         <!-- Pomodoro is only visible on non-mobile layouts -->
-        <Pomodoro v-if="!isMobile" :currentTask="currentInProgressTask" />
+        <Pomodoro v-if="!isMobile && calendarView === 'day'" :currentTask="currentInProgressTask" />
+
+        <!-- Week / month: read-only overview; clicking a day opens it in day view -->
+        <WeekCalendar
+          v-if="calendarView === 'week'"
+          :dates="rangeDates"
+          :listsByDate="rangeLists"
+          :googleItems="googleItems"
+          @select-date="openDay"
+        />
+        <KanbanBoard
+          v-else-if="calendarView === 'board'"
+          v-model:lists="dailyLists"
+        />
+        <MonthCalendar
+          v-else-if="calendarView === 'month'"
+          :anchorDate="currentDate"
+          :dates="rangeDates"
+          :listsByDate="rangeLists"
+          :maxVisible="isMobile ? 2 : 3"
+          :googleItems="googleItems"
+          @select-date="openDay"
+        />
 
         <!-- Desktop / tablet: show calendar and list side by side -->
-        <template v-if="!isMobile">
-          <DailyCalendar v-model:lists="dailyLists" :date="currentDate" />
+        <template v-else-if="!isMobile">
+          <DailyCalendar v-model:lists="dailyLists" :date="currentDate" :googleItems="googleItems[currentDate]" />
           <ListElement
             listName="Daily List"
             v-model="dailyLists"
@@ -39,6 +73,7 @@
             v-if="activeMobileView === 'calendar'"
             v-model:lists="dailyLists"
             :date="currentDate"
+            :googleItems="googleItems[currentDate]"
           />
           <ListElement
             v-else
@@ -58,22 +93,50 @@
 import colors from '@/assets/colors.json';
 import ListElement from '@/components/ListItems/ListElement.vue';
 import DailyCalendar from '@/components/CalendarComponents/DailyCalendar.vue';
+import WeekCalendar from '@/components/CalendarComponents/WeekCalendar.vue';
+import MonthCalendar from '@/components/CalendarComponents/MonthCalendar.vue';
+import KanbanBoard from '@/components/KanbanComponents/KanbanBoard.vue';
 import DateInput from '@/components/ListItems/DateInput.vue';
 import './cssViews/Dashboard.css';
 import MultiplayerToggle from '@/components/DashboardComponents/MultiplayerToggle.vue';
 import Pomodoro from '@/components/LearnComponents/Pomodoro.vue';
-import { getTodayDate, incrementDate, decrementDate } from '../date.js'
+import { getTodayDate, addDays, addMonths, weekDates, monthGridDates } from '../date.js'
 import { mapState } from 'vuex';
 import { getList, createList } from '../api.js';
+import { loadRules, loadLocal, applyRules, saveRules, recordCreated } from '../recurring.js';
+import { googleEventsMixin } from '../googleCalendarEvents.js'; // T-009: Google events (googleItems)
+import { ensureItemIds } from '../itemIds.js';
+import { createExportSync, reloadChangedDays } from '../googleCalendarExport.js';
 
 const DASHBOARD_LIST_STORAGE_PREFIX = 'dashboard-list-object:';
+const CALENDAR_VIEW_STORAGE_KEY = 'dashboard:calendarView';
+const CALENDAR_VIEWS = ['day', 'week', 'month', 'board'];
+const RANGE_FETCH_CONCURRENCY = 6;
+
+/** Map over items with at most `limit` promises in flight. */
+async function mapLimit(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
 
 export default {
   name: 'DashboardWorld',
+  mixins: [googleEventsMixin],
   components: {
     Pomodoro,
     ListElement,
     DailyCalendar,
+    WeekCalendar,
+    MonthCalendar,
+    KanbanBoard,
     DateInput,
     MultiplayerToggle,
   },
@@ -88,10 +151,32 @@ export default {
       touchStartX: 0,
       touchStartY: 0,
       backendSaveTimers: {},
+      calendarView: CALENDAR_VIEWS.includes(localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY))
+        ? localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY)
+        : 'day',
+      calendarViews: [
+        { key: 'day', label: 'Day' },
+        { key: 'week', label: 'Week' },
+        { key: 'month', label: 'Month' },
+        { key: 'board', label: 'Board' },
+      ],
+      rangeLists: {},   // date -> lists, for the week/month views
+      // Backend saves are held per date until that date's backend data has loaded, so the
+      // default list the UI creates while loading can't overwrite the real saved lists.
+      backendLoaded: {},  // date -> true once refreshFromBackend finished for it
+      heldSaves: {},      // date -> list object waiting for the backend load
+      recurringSynced: false, // recurring-task rules fetched from the backend this visit (T-006)
+      rangeLoadId: 0,
     };
   },
   computed: {
     ...mapState(['isAuthenticated', 'user']),
+
+    rangeDates() {
+      if (this.calendarView === 'week') return weekDates(this.currentDate);
+      if (this.calendarView === 'month') return monthGridDates(this.currentDate);
+      return [];
+    },
 
     currentInProgressTask() {
       const now = new Date();
@@ -123,6 +208,7 @@ export default {
     dailyLists: {
       deep: true,
       handler() {
+        ensureItemIds(this.dailyLists); // stable ids for the Google Calendar export (T-010)
         if (this.currentDate) {
           this.persistDateState(this.currentDate);
         }
@@ -137,6 +223,9 @@ export default {
       if (newDate) {
         this.loadDateState(newDate);
       }
+    },
+    rangeDates(newDates, oldDates) {
+      if (newDates.join() !== (oldDates || []).join()) this.loadRange();
     },
   },
   methods: {
@@ -154,11 +243,72 @@ export default {
     handleDateChange(date) {
       this.currentDate = date;
     },
-    decrementDay() {
-      this.currentDate = decrementDate(this.currentDate);
+    // Prev/next move by the current view's period.
+    previousPeriod() {
+      this.shiftPeriod(-1);
     },
-    incrementDay() {
-      this.currentDate = incrementDate(this.currentDate);
+    nextPeriod() {
+      this.shiftPeriod(1);
+    },
+    shiftPeriod(direction) {
+      // (the board shows one day, so it moves by a day like the day view)
+      if (this.calendarView === 'week') this.currentDate = addDays(this.currentDate, 7 * direction);
+      else if (this.calendarView === 'month') this.currentDate = addMonths(this.currentDate, direction);
+      else this.currentDate = addDays(this.currentDate, direction);
+    },
+    setCalendarView(view) {
+      if (!CALENDAR_VIEWS.includes(view)) return;
+      this.calendarView = view;
+      localStorage.setItem(CALENDAR_VIEW_STORAGE_KEY, view);
+    },
+    openDay(date) {
+      this.setCalendarView('day');
+      this.currentDate = date;
+    },
+    // Load every day shown in the week/month view: cached days immediately, then the
+    // backend for all of them in parallel (limited concurrency), updating the cache.
+    async loadRange() {
+      const dates = this.rangeDates;
+      const loadId = ++this.rangeLoadId;
+      if (!dates.length) {
+        this.rangeLists = {};
+        return;
+      }
+
+      const cached = {};
+      dates.forEach((date) => {
+        const stored = this.getStoredList(date);
+        if (stored) cached[date] = this.normalizeLists(stored.lists);
+      });
+      this.rangeLists = cached;
+
+      if (!this.isAuthenticated) return;
+      try {
+        await this.$store.dispatch('checkAuth');
+      } catch (e) {
+        return;
+      }
+      if (!this.isAuthenticated) return;
+
+      const results = await mapLimit(dates, RANGE_FETCH_CONCURRENCY, (date) =>
+        getList({ parent_page: 'dashboard', date })
+          .then((response) => [date, response && response.data])
+          .catch(() => [date, null])
+      );
+      if (loadId !== this.rangeLoadId) return; // a newer range was requested meanwhile
+
+      const merged = { ...this.rangeLists };
+      results.forEach(([date, data]) => {
+        if (!data || !Array.isArray(data.lists)) return;
+        const normalized = this.normalizeLists(data.lists);
+        merged[date] = normalized;
+        const stored = this.getStoredList(date);
+        if (!stored || !this.areListsEqual(normalized, this.normalizeLists(stored.lists))) {
+          const listObject = this.buildListObject(date, normalized, this.extractTimestamp(data));
+          localStorage.setItem(this.getStorageKey(date), JSON.stringify(listObject));
+        }
+      });
+      this.rangeLists = merged;
     },
     onEventClicked({ event, listType, index }) {
       console.log(`Event clicked:`, event);
@@ -243,6 +393,11 @@ export default {
 
         const dateKey = listObject.date;
 
+        if (!this.backendLoaded[dateKey]) {
+          this.heldSaves[dateKey] = listObject;
+          return;
+        }
+
         if (!this.backendSaveTimers) {
           this.backendSaveTimers = {};
         }
@@ -256,6 +411,7 @@ export default {
           try {
             await this.$store.dispatch('checkAuth');
             await createList(listObject);
+            if (this.exportSync) this.exportSync.notifySaved(listObject.date); // T-010
             console.info('[dashboard] saved lists to backend (debounced)', {
               date: listObject.date,
               timestamp: listObject.timestamp,
@@ -339,6 +495,15 @@ export default {
         color: list.color || '#2196f3',
       }));
     },
+    // Called when a date's backend load is done. If the backend had lists for the date they
+    // win (they were just applied), so a save held during loading is dropped; otherwise the
+    // held save (e.g. a new list for an empty day) goes ahead.
+    finishBackendLoad(date, backendHadLists) {
+      this.backendLoaded[date] = true;
+      const held = this.heldSaves[date];
+      delete this.heldSaves[date];
+      if (held && !backendHadLists) this.scheduleBackendSave(held);
+    },
     async refreshFromBackend(date) {
       // When the user is not authenticated, we rely solely on
       // localStorage and skip backend calls.
@@ -346,12 +511,14 @@ export default {
         return;
       }
 
+      let backendHadLists = false;
       try {
         await this.$store.dispatch('checkAuth');
         const response = await getList({ parent_page: 'dashboard', date });
         const data = response && response.data;
 
         if (data && Array.isArray(data.lists)) {
+          backendHadLists = true;
           const normalized = this.normalizeLists(data.lists);
           const stored = this.getStoredList(date);
           const storedLists = stored && Array.isArray(stored.lists)
@@ -388,20 +555,48 @@ export default {
         }
       } catch (error) {
         console.warn('Failed to refresh dashboard lists:', error);
+      } finally {
+        this.finishBackendLoad(date, backendHadLists);
       }
     },
     async loadDateState(date) {
       this.hydrateFromLocalStorage(date);
       await this.refreshFromBackend(date);
+      await this.applyRecurringTasks(date);
+    },
+    // Add today's/future recurring-task instances to the day once its data has loaded (T-006).
+    async applyRecurringTasks(date) {
+      try {
+        // Sync with the backend once per visit; afterwards the local copy is always current
+        // (every save writes it), including rules created from the item editor meanwhile.
+        const state = this.recurringSynced ? loadLocal() : await loadRules(this.isAuthenticated);
+        this.recurringSynced = true;
+        if (date !== this.currentDate) return;
+        const { lists, created } = applyRules(this.dailyLists, date, state);
+        if (!created.length) return;
+        this.dailyLists = lists; // persisted (localStorage + backend) by the dailyLists watcher
+        await saveRules(recordCreated(state, created, date), this.isAuthenticated);
+      } catch (error) {
+        console.warn('Failed to apply recurring tasks:', error);
+      }
     },
   },
   mounted() {
     this.updateIsMobile();
     window.addEventListener('resize', this.updateIsMobile);
     this.loadDateState(this.currentDate);
+    if (this.calendarView !== 'day') this.loadRange();
+    // T-010: push saved days to Google Calendar, pull edits made there (no-op unless enabled)
+    this.exportSync = createExportSync({
+      isAuthenticated: () => this.isAuthenticated,
+      beforeRequest: () => this.$store.dispatch('checkAuth'),
+      onChangedDates: (dates) => reloadChangedDays(this, dates),
+    });
+    this.exportSync.start();
   },
   beforeUnmount() {
     window.removeEventListener('resize', this.updateIsMobile);
+    if (this.exportSync) this.exportSync.stop();
     if (this.backendSaveTimers) {
       Object.values(this.backendSaveTimers).forEach((timerId) => {
         clearTimeout(timerId);
