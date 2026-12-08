@@ -102,6 +102,7 @@ export default {
 
     const baseRoutes = [
       { path: '/',        label: 'Dashboard' },
+      { path: '/board',   label: 'Board'     },
       { path: '/Streaks', label: 'Streaks'   },
       { path: '/study',   label: 'Study'     },
       { path: '/About-me', label: 'About Me' },

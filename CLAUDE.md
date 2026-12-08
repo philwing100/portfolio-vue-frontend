@@ -67,6 +67,7 @@ e2e/               # Playwright UI tests (see e2e/README.md)
 | Path | View | Auth Required |
 |------|------|:---:|
 | `/` | Dashboard | No |
+| `/board` | Board (kanban for a day + Backlog) | No |
 | `/login` | Login | No |
 | `/about-me` | AboutMe | No |
 | `/Streaks` | Habits | No |
@@ -166,7 +167,9 @@ Edited via the Settings page with `vue-color` color pickers.
 | `lifecalendar-birth-date` | Birth date for Stats page |
 | `pomodoro_state` | Timer state (duration, mode, timestamps) |
 | `dashboard-list-object:YYYY-MM-DD` | Cached task list per day |
-| `dashboard:calendarView` | Last dashboard view: `day` / `week` / `month` / `board` |
+| `dashboard:calendarView` | Dashboard view: `day` / `week` / `month` |
+| `board:view` | Board page view: `board` / `backlog` |
+| `backlog` | `{ items: [{ id, textString, createdAt }], updatedAt }` — backlog tasks (`src/backlog.js`) |
 | `sidebar:desktop` | `{ open, width }` desktop sidebar state (migrates legacy `isSideBarExtended`) |
 | `recurring-tasks` | `{ rules, ledger, updatedAt }` local copy of recurring-task rules |
 | `pomodoro_show_pip` | Pomodoro picture-in-picture preference |
@@ -196,6 +199,23 @@ The primary productivity page. A view switch (`Day` / `Week` / `Month` / `Board`
 **`ListElement.vue` model sync (T-008):** it keeps its own copy of the lists and ignores only the exact echo of its own last emit (`lastEmitted`). Don't reintroduce a one-shot "internal update" flag: it dropped real data arriving in the same tick and caused blank lists to be saved over days.
 
 **Mobile:** `activeMobileView` toggle switches between calendar and list (not shown simultaneously on mobile).
+
+Day loading/saving (localStorage cache, backend refresh, saves held until the day's backend data has loaded,
+recurring instances) lives in `src/mixins/dayLists.js`, shared with the Board page. Leaving the page saves the
+last edit and sends pending debounced backend saves; a day's load waits for an in-flight save of that day.
+
+---
+
+### Board (`/board`)
+
+**File:** `src/views/Board.vue`
+
+Two views (switch top right, remembered in `board:view`):
+- **Board** — `KanbanBoard.vue` for one day (prev/next/date picker), same data and saving as the dashboard (`dayLists` mixin).
+- **Backlog** — `KanbanComponents/BacklogView.vue`: tasks not on any day. Add, delete (with confirm), or move onto
+  today / a day of the current week. Stored by `src/backlog.js` as list object `parent_page: 'backlog'`,
+  date `2000-01-01` (+ localStorage `backlog`, newer copy wins). Moving to a day that isn't open loads that day
+  first (backend when logged in) so nothing is overwritten; on failure the task stays in the backlog.
 
 ---
 
