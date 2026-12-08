@@ -35,7 +35,11 @@ const results = [];
 
 function run(label, cmd, cmdArgs, opts = {}) {
   console.log(`\n=== ${label}: ${cmd} ${cmdArgs.join(' ')}`);
-  const r = spawnSync(cmd, cmdArgs, { cwd: ROOT, stdio: 'inherit', shell: win, ...opts });
+  const o = { cwd: ROOT, stdio: 'inherit', shell: win, ...opts };
+  // With a shell (Windows: npm/npx/gradlew are .cmd/.bat), pass one quoted command line: Node >= 24 warns
+  // (DEP0190) about separate args with shell: true.
+  const quote = (a) => (/[\s"&|<>^()]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a);
+  const r = o.shell ? spawnSync([cmd, ...cmdArgs].map(quote).join(' '), o) : spawnSync(cmd, cmdArgs, o);
   if (r.status !== 0) {
     results.push([label, 'FAILED']);
     summary();
