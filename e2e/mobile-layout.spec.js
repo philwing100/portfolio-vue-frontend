@@ -55,6 +55,26 @@ test.describe('mobile', () => {
     expect(await checkFitsMobile(page, { allow: ['.columns'] })).toEqual([]);
   });
 
+  test('content below the screen that nothing can scroll to fails; a scroll container is fine', async ({ page }) => {
+    const lock = 'html, body { height: 100%; overflow: hidden }';
+    await page.setContent(doc('<article id="long" style="height:2000px">long page</article>', lock));
+    const problems = await checkFitsMobile(page);
+    expect(problems).toEqual([expect.objectContaining({ kind: 'cut-off', element: expect.stringContaining('article#long') })]);
+    expect(await checkFitsMobile(page, { allow: ['#long'] })).toEqual([]);
+
+    // the same page inside a screen-high scroll container is reachable
+    await page.setContent(doc('<main style="height:100%;overflow-y:auto"><article style="height:2000px">long page</article></main>', lock));
+    expect(await checkFitsMobile(page)).toEqual([]);
+
+    // a scroll container that is itself taller than the screen loses its bottom (100vh + a top bar)
+    await page.setContent(doc('<main id="tall" style="height:100vh;padding-top:52px;overflow-y:auto"><p>content</p></main>', lock));
+    expect(kinds(await checkFitsMobile(page))).toEqual(['cut-off']);
+
+    // when the window itself can scroll, a long page is fine
+    await page.setContent(doc('<article style="height:2000px">long page</article>'));
+    expect(await checkFitsMobile(page)).toEqual([]);
+  });
+
   test('small tap targets fail; labels, inline text links and allowSmallTargets are fine', async ({ page }) => {
     await page.setContent(doc(`
       <button id="tiny" style="min-width:0;min-height:0;width:24px;height:24px">x</button>
@@ -77,6 +97,10 @@ test.describe('mobile', () => {
     const problems = await checkFitsMobile(page);
     expect(problems).toEqual([expect.objectContaining({ kind: 'text', detail: 'font-size 10px (minimum 12px)' })]);
     expect(await checkFitsMobile(page, { allowSmallText: ['#fine'] })).toEqual([]);
+
+    // aria-hidden hides text from screen readers, not from eyes (vue-color's 11px field labels)
+    await page.setContent(doc('<label aria-hidden="true" style="font-size:11px">r</label>'));
+    expect(kinds(await checkFitsMobile(page))).toEqual(['text']);
   });
 });
 

@@ -55,6 +55,7 @@ It fails with a list of offending elements (kind, a short selector path and text
 |---|---|---|
 | `page-width` | `document.documentElement.scrollWidth` is wider than the screen | none |
 | `overflow` | a visible, non-`position: fixed` element's right (or left) edge is past the screen, including content cut off by an `overflow: hidden` parent. Only the outermost offender is listed. Content that is entirely off-canvas (fully clipped, e.g. a hidden carousel slide) is ignored | `allow` |
+| `cut-off` | content ends more than 2 px below the screen and can't be scrolled to: the window can't scroll (html/body are `overflow: hidden`, set by `Dashboard.css`) and no ancestor is a scroll container (e.g. a page sized `100vh` under the 52 px mobile top bar; use `calc(100vh - var(--app-topbar-height, 0px))`). Only the outermost offender is listed | `allow` |
 | `tap-target` | a visible `a[href]`, `button`, `input`, `select`, `textarea`, `summary` or `[role=button/link/tab/checkbox/switch/menuitem]` is smaller than **40 x 40 px** (an input's `<label>` counts toward its size; a target nested in another target is judged by the outer one) | `allowSmallTargets`; links inside a sentence (`display: inline` with other text in the parent, as in WCAG 2.5.8) are exempt automatically |
 | `text` | visible text is smaller than **12 px** (1 px visually-hidden text is ignored) | `allowSmallText` |
 

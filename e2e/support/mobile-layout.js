@@ -9,6 +9,9 @@
 //     edge is past the left or right of the screen (including content cut off by an
 //     `overflow: hidden` parent). `allow` selectors may do this (things meant to scroll sideways
 //     inside their own container, e.g. the Board columns).
+//   - content ends more than 2 px below the screen and nothing can scroll to it (html/body are
+//     `overflow: hidden` and no ancestor scrolls), e.g. a `100vh` page under the 52 px top bar.
+//     `allow` exempts these too.
 //   - a visible button, link, input, select, textarea or [role=button|link|tab|checkbox|switch|
 //     menuitem] is smaller than 40 x 40 px. A label counts toward its input's size. Links inside a
 //     sentence (display: inline, parent has other text) are exempt, as in WCAG 2.5.8.
@@ -42,7 +45,7 @@ function slug(s) {
 
 /**
  * Runs the checks in the page and returns the problems found (no assertion, no screenshot).
- * Each problem: { kind: 'page-width' | 'overflow' | 'tap-target' | 'text', element, detail }.
+ * Each problem: { kind: 'page-width' | 'overflow' | 'cut-off' | 'tap-target' | 'text', element, detail }.
  * Works in any project; useful for debugging and for the helper's own self-test.
  */
 async function checkFitsMobile(page, options = {}) {
@@ -77,12 +80,13 @@ async function checkFitsMobile(page, options = {}) {
     // The part of the element's box the user can see: intersected with every ancestor that clips
     // (overflow hidden/clip). Scroll containers (auto/scroll) do not count: their content can be
     // scrolled into view.
-    function visibleRect(el, r) {
+    function visibleRect(el, r, { ignoreBody = false } = {}) {
       let left = r.left;
       let right = r.right;
       let top = r.top;
       let bottom = r.bottom;
       for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+        if (ignoreBody && a === document.body) break;
         const cs = getComputedStyle(a);
         const ar = a.getBoundingClientRect();
         if (cs.overflowX === 'hidden' || cs.overflowX === 'clip') {
@@ -128,6 +132,29 @@ async function checkFitsMobile(page, options = {}) {
       reported.push(el);
       const side = r.right > vw + EPS ? `right edge at ${Math.round(r.right)}px` : `left edge at ${Math.round(r.left)}px`;
       problems.push({ kind: 'overflow', element: describe(el), detail: `${side} on a ${vw}px screen (width ${Math.round(r.width)}px)` });
+    }
+
+    // 2b. Content past the bottom of the screen that nothing can scroll to: the window can't scroll
+    // (html/body overflow hidden, as set by Dashboard.css) and no ancestor is a scroll container.
+    const vh = document.documentElement.clientHeight;
+    const htmlOverflowY = getComputedStyle(document.documentElement).overflowY;
+    const rootOverflowY = htmlOverflowY === 'visible' ? getComputedStyle(document.body).overflowY : htmlOverflowY;
+    if (rootOverflowY === 'hidden' || rootOverflowY === 'clip') {
+      const scrolls = (a) => ['auto', 'scroll'].includes(getComputedStyle(a).overflowY);
+      const below = [];
+      for (const el of document.body.querySelectorAll('*')) {
+        if (below.some((p) => p.contains(el))) continue;
+        if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'OPTION'].includes(el.tagName)) continue;
+        if (!isShown(el) || getComputedStyle(el).position === 'fixed' || matchesAny(el, o.allow)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.bottom <= vh + 2) continue; // a shaved border or rounding is not "cut off"
+        let a = el.parentElement;
+        while (a && a !== document.body && !scrolls(a)) a = a.parentElement;
+        if (a && a !== document.body) continue; // inside a scroll container: reachable
+        if (!visibleRect(el, r, { ignoreBody: true })) continue; // clipped away on purpose (collapsed etc.)
+        below.push(el);
+        problems.push({ kind: 'cut-off', element: describe(el), detail: `bottom edge at ${Math.round(r.bottom)}px on a ${vh}px screen, and the page can't scroll` });
+      }
     }
 
     // 3. Tap targets.
