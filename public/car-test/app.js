@@ -638,7 +638,7 @@ if ('serviceWorker' in navigator) {
   // "Offline ready" = this page is served by the service worker and every audio file is cached,
   // so it keeps working in the car with no signal.
   navigator.serviceWorker.ready.then(async () => {
-    const cached = (await (await caches.open('car-test-v1')).keys()).length;
+    const cached = (await (await caches.open('car-test-v2')).keys()).length;
     const controlled = !!navigator.serviceWorker.controller;
     let expected = Infinity;
     try { expected = (await (await fetch('audio/manifest.json')).json()).length + 3; } catch { /* offline, not cached yet */ }
