@@ -58,7 +58,13 @@
   <!-- Mobile backdrop: tap to close -->
   <div v-if="isMobile && isOpen" class="sidebar-overlay" data-testid="sidebar-overlay" @click="close"></div>
 
-  <router-view class="app-content" :class="{ resizing }" :style="contentStyle"></router-view>
+  <!-- While the mobile menu is open the page behind is inert (no focus, no taps) and can't scroll -->
+  <router-view
+    class="app-content"
+    :class="{ resizing, 'scroll-locked': pageLocked }"
+    :style="contentStyle"
+    :inert="pageLocked"
+  ></router-view>
 </template>
 
 <script>
@@ -123,6 +129,7 @@ export default {
     const resizing = ref(false);
 
     const isOpen = computed(() => (isMobile.value ? mobileOpen.value : desktopOpen.value));
+    const pageLocked = computed(() => isMobile.value && mobileOpen.value);
 
     const sidebarWidthPx = computed(() => {
       if (isMobile.value) return isOpen.value ? MOBILE_WIDTH : 0;
@@ -228,6 +235,7 @@ export default {
       routes,
       isMobile,
       isOpen,
+      pageLocked,
       resizing,
       desktopWidth,
       sidebarWidthPx,
@@ -272,6 +280,7 @@ export default {
 .sidebar-nav {
   padding-top: 3.5rem; /* room for the toggle */
   overflow-y: auto;
+  overscroll-behavior: contain; /* scrolling the menu never scrolls the page */
 }
 
 .sidebarItem {
@@ -365,10 +374,17 @@ export default {
   transition: padding-left 0.3s ease-out;
 }
 
+/* Mobile menu open: the page keeps its scroll position but can't be scrolled */
+.app-content.scroll-locked {
+  overflow: hidden !important;
+}
+
 .sidebar-overlay {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.45);
   z-index: 4; /* covers page controls in the menu bar, under the drawer */
+  touch-action: none; /* swiping the backdrop doesn't scroll anything */
+  overscroll-behavior: contain;
 }
 </style>

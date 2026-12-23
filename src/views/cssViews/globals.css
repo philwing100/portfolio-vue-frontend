@@ -2,4 +2,6 @@
   --primaryColor: black;
   --secondaryColor: #343541;
   --accentColor: white;
+  /* Smallest comfortable tap target on a phone (Apple 44, Material 48; the e2e check's floor is 40) */
+  --tap-target-min: 44px;
 }

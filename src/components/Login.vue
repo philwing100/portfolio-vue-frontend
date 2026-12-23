@@ -2,17 +2,12 @@
   <div>
     <div v-if="!isAuthenticated" class="login-container">
       <h1>Login</h1>
-      <div class="add-button login-container" :style="{ 
-          maxWidth: '300px',           
-          margin: '0 auto',
-           }" @click="redirectToGoogleSignIn">Sign in with Google</div> 
+      <button type="button" class="add-button login-button" @click="redirectToGoogleSignIn">Sign in with Google</button>
     </div>
 
     <div v-if="isAuthenticated" class="logged-in-container">
-      <h1>Welcome, {{ user.email }}</h1>
-      <div class="add-button" :style="{ 
-        maxWidth: '300px',
-        margin: '0 auto' }" @click="logout">Logout</div>
+      <h1 class="welcome">Welcome, {{ user.email }}</h1>
+      <button type="button" class="add-button login-button" @click="logout">Logout</button>
     </div>
   </div>
 </template>
@@ -49,10 +44,30 @@ export default {
 
 <style scoped>
 .login-container, .logged-in-container {
-  text-align: center; 
+  text-align: center;
   margin-top: 20px;
   justify-content: center;
   display: flex;
   flex-direction: column;
+}
+
+/* Looks like the shared .add-button (ListElement.css); a real <button> so keyboards and screen readers work */
+.login-button {
+  max-width: 300px;
+  margin: 0 auto;
+  font-family: inherit;
+  line-height: inherit;
+}
+
+/* A long email address wraps instead of widening the page */
+.welcome {
+  overflow-wrap: anywhere;
+  padding: 0 1rem;
+}
+
+@media (max-width: 768px) {
+  .login-button {
+    min-height: var(--tap-target-min, 44px);
+  }
 }
 </style>

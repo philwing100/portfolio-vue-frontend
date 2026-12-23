@@ -1,6 +1,10 @@
 <!-- eslint-disable -->
 <template>
-  <div class="project-detail">
+  <!-- The page scrolls itself (html/body don't scroll, see Dashboard.css). The router-view's
+       class/style (app shell padding) stay on .project-detail, so its layout is unchanged; inert
+       (mobile menu open) goes on both, since a scroll container can take keyboard focus. -->
+  <div class="project-detail-page" :inert="$attrs.inert">
+  <div class="project-detail" v-bind="$attrs">
     <div class="project-detail__header">
       <button class="back-button" @click="goBack">← Back</button>
       <h1 class="title" v-if="project">{{ project.title }}</h1>
@@ -27,6 +31,7 @@
     <div v-else class="project-detail__content">
       <p>This project could not be found. Please return to the featured projects section.</p>
     </div>
+  </div>
   </div>
 </template>
 
@@ -161,6 +166,7 @@ const PROJECT_DETAILS = [
 
 export default {
   name: 'ProjectDetail',
+  inheritAttrs: false,
   props: {
     slug: {
       type: String,
@@ -183,6 +189,22 @@ export default {
 </script>
 
 <style scoped>
+.project-detail-page {
+  height: 100vh; /* the mobile top bar is covered by .project-detail's top padding */
+  overflow-y: auto;
+  /* a column flex box like #app, so .project-detail sizes and centres exactly as before */
+  display: flex;
+  flex-direction: column;
+}
+
+.project-detail-page > .project-detail {
+  flex-shrink: 0;
+}
+
+.project-detail-page[inert] {
+  overflow: hidden; /* mobile menu open: keep the place, don't scroll */
+}
+
 .project-detail {
   max-width: 900px;
   margin: 0 auto;
@@ -211,6 +233,24 @@ export default {
 
 .back-button:hover {
   background: #333;
+}
+
+.title {
+  overflow-wrap: anywhere; /* long titles wrap instead of widening the page */
+}
+
+@media (max-width: 768px) {
+  /* the app shell sets padding-left: 0 inline on phones; keep the same 20px gutter as the right side */
+  .project-detail {
+    padding-left: 20px !important;
+  }
+
+  .back-button {
+    flex-shrink: 0;
+    white-space: nowrap;
+    min-height: var(--tap-target-min, 44px);
+    min-width: var(--tap-target-min, 44px);
+  }
 }
 
 .title {
