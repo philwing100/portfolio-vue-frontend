@@ -28,14 +28,27 @@
             :style="{ borderLeftColor: card.color }"
             :data-testid="`kanban-card`"
             :data-text="card.text"
+            :data-key="card.key"
             tabindex="0"
           >
             <div class="kanban-card-text">{{ card.text }}</div>
+            <div v-if="card.description" class="kanban-card-description" data-testid="kanban-card-description">{{ card.description }}</div>
             <div class="kanban-card-meta">
               <span class="kanban-list" :style="{ color: card.color }">{{ card.listTitle }}</span>
+              <span v-if="card.attempts" class="kanban-attempts" :title="`Missed ${card.attempts}×`" data-testid="kanban-card-attempts">↻{{ card.attempts }}</span>
               <span v-if="card.time" class="kanban-time">{{ card.time }}</span>
             </div>
             <div class="kanban-card-actions">
+              <button
+                v-if="backlogEnabled && card.itemId"
+                type="button"
+                class="kanban-move kanban-to-backlog"
+                :disabled="busy"
+                :aria-label="`Move '${card.text}' to the backlog`"
+                title="Move to the backlog"
+                data-testid="kanban-to-backlog"
+                @click="$emit('move-to-backlog', card.itemId)"
+              >Backlog</button>
               <button
                 v-if="columnIndex > 0"
                 type="button"
@@ -65,6 +78,7 @@
 
 <script>
 import draggable from 'vuedraggable';
+import { setComplete, touch } from '@/taskMeta.js';
 
 export const KANBAN_COLUMNS = [
   { key: 'todo', title: 'To do' },
@@ -86,8 +100,11 @@ export default {
   components: { draggable },
   props: {
     lists: { type: Array, required: true }, // the day's lists (v-model:lists)
+    date: { type: String, default: null },  // the day shown (for task history entries, T-012)
+    backlogEnabled: { type: Boolean, default: false }, // show "Backlog" on cards (T-012)
+    busy: { type: Boolean, default: false },
   },
-  emits: ['update:lists'],
+  emits: ['update:lists', 'move-to-backlog'],
   computed: {
     columns() {
       const columns = KANBAN_COLUMNS.map((c) => ({ ...c, cards: [] }));
@@ -97,10 +114,14 @@ export default {
         (list.items || []).forEach((item, itemIndex) => {
           if (!item || !String(item.textString || '').trim()) return;
           byKey[itemStatus(item)].cards.push({
-            key: `${listIndex}:${itemIndex}`,
+            // stable across reorders (T-012); index only for items saved before ids existed
+            key: item.itemId || `${listIndex}:${itemIndex}`,
+            itemId: item.itemId || null,
             listIndex,
             itemIndex,
             text: item.textString,
+            description: item.description || '',
+            attempts: Number(item.attempts) || 0,
             color: item.color || list.color || '#2196f3',
             listTitle: list.title || '',
             time: [item.scheduledStartTime || item.scheduledTime, item.scheduledEndTime]
@@ -117,15 +138,19 @@ export default {
     },
     /** Set an item's status; `complete` follows (done <-> complete) and the lists are emitted. */
     moveCard(card, status) {
+      const isCard = (item, listIndex, itemIndex) => (card.itemId
+        ? !!item && item.itemId === card.itemId
+        : listIndex === card.listIndex && itemIndex === card.itemIndex);
       const lists = this.lists.map((list, listIndex) => {
-        if (listIndex !== card.listIndex) return list;
+        if (!(list.items || []).some((item, itemIndex) => isCard(item, listIndex, itemIndex))) return list;
         return {
           ...list,
-          items: (list.items || []).map((item, itemIndex) =>
-            itemIndex === card.itemIndex
-              ? { ...item, status, complete: status === 'done' }
-              : item
-          ),
+          items: (list.items || []).map((item, itemIndex) => {
+            if (!isCard(item, listIndex, itemIndex)) return item;
+            const next = { ...item, status };
+            setComplete(next, status === 'done', { date: item.scheduledDate || this.date });
+            return touch(next);
+          }),
         };
       });
       this.$emit('update:lists', lists);
@@ -189,6 +214,19 @@ export default {
   opacity: 0.7;
 }
 .kanban-card-text { font-size: 0.95rem; word-break: break-word; }
+.kanban-card-description {
+  margin-top: 0.2rem;
+  font-size: 0.78rem;
+  opacity: 0.8;
+  white-space: pre-line;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.kanban-attempts { opacity: 0.85; white-space: nowrap; }
 .kanban-card-meta {
   display: flex;
   justify-content: space-between;
@@ -214,7 +252,9 @@ export default {
   cursor: pointer;
   font-size: 0.75rem;
 }
-.kanban .kanban-move:hover { background-color: var(--primaryColor); }
+.kanban .kanban-move:hover:not(:disabled) { background-color: var(--primaryColor); }
+.kanban .kanban-move:disabled { opacity: 0.5; cursor: default; }
+.kanban .kanban-to-backlog { margin-right: auto; }
 .kanban-ghost { opacity: 0.4; }
 .kanban-empty {
   font-size: 0.8rem;

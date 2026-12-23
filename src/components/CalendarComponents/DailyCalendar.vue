@@ -103,6 +103,7 @@
 <script>
 import { getTodayDate } from '../../date.js';
 import EventCard from './EventCard.vue';
+import { cleanDescription } from '../../taskMeta.js';
 import { layoutLanes } from './calendarItems.js';
 import { googleBlockStyle } from './googleCalendarItems.js';
 
@@ -386,6 +387,7 @@ export default {
 
       const updatedItem = {
         ...item,
+        updatedAt: new Date().toISOString(), // T-012
         scheduledTime: this.minutesToTimeString(newStartMin),
         endingTime: this.minutesToTimeString(newStartMin + newDurationMin),
         scheduledStartTime: this.minutesToTimeString(newStartMin),
@@ -683,12 +685,16 @@ export default {
       const duration = Math.max(1, endMin - startMin);
       const normalized = {
         ...eventData,
+        updatedAt: new Date().toISOString(), // T-012
         scheduledTime: this.minutesToTimeString(startMin),
         endingTime: this.minutesToTimeString(startMin + duration),
         scheduledStartTime: this.minutesToTimeString(startMin),
         scheduledEndTime: this.minutesToTimeString(startMin + duration),
         taskTimeEstimate: duration,
       };
+      const description = cleanDescription(normalized.description);
+      if (description) normalized.description = description;
+      else delete normalized.description;
 
       const updatedLists = JSON.parse(JSON.stringify(this.lists));
       
@@ -722,7 +728,7 @@ export default {
           updatedLists[targetIndex].items = [];
         }
 
-        updatedLists[targetIndex].items.push(normalized);
+        updatedLists[targetIndex].items.push({ ...normalized, source: 'manual' });
       }
       
       this.$emit('update:lists', updatedLists);

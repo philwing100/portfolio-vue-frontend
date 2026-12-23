@@ -21,10 +21,17 @@
 // Instances are created lazily when a day is opened on the dashboard, only for today and
 // future days (never back-filled into the past), and carry `recurringTaskId` +
 // `recurringDate` so each is created once and can be edited/completed/deleted on its own.
+//
+// Stats (T-012): `state.stats[ruleId] = { completedCount, missedCount, lastCompletedDate,
+// currentStreak, outcomes: { 'YYYY-MM-DD': 'completed' | 'missed' } }`, stored next to the
+// ledger. An instance's outcome follows its `complete` flag; an unfinished instance on a past
+// day counts as missed when that day is opened. Outcomes are keyed by date, so recording the
+// same outcome again changes nothing (several devices/tabs can't double count). Outcomes older
+// than the ledger window are pruned; the counters keep counting.
 
 import { getList, createList } from './api.js';
 import { getTodayDate, addDays } from './date.js';
-import { newItemId } from './itemIds.js';
+import { newItemMeta } from './taskMeta.js';
 
 export const RULES_PARENT_PAGE = 'recurring-tasks';
 export const RULES_DATE = '2000-01-01';
@@ -143,7 +150,7 @@ export function buildInstance(rule, ymd) {
   const duration = Math.max(5, Number(rule.durationMinutes) || 30);
   const start = rule.startTime || '';
   return {
-    itemId: newItemId(),
+    ...newItemMeta('recurring'),
     textString: rule.text,
     scheduledCheckbox: !!start,
     scheduledDate: ymd,
@@ -201,7 +208,7 @@ export function applyRules(lists, ymd, state, today = getTodayDate()) {
 // ── storage ──────────────────────────────────────────────────────────────
 
 export function emptyState() {
-  return { rules: [], ledger: {}, updatedAt: null };
+  return { rules: [], ledger: {}, stats: {}, updatedAt: null };
 }
 
 function normalizeState(raw) {
@@ -209,6 +216,7 @@ function normalizeState(raw) {
   if (!raw || typeof raw !== 'object') return state;
   state.rules = Array.isArray(raw.rules) ? raw.rules : [];
   state.ledger = raw.ledger && typeof raw.ledger === 'object' ? raw.ledger : {};
+  state.stats = raw.stats && typeof raw.stats === 'object' ? raw.stats : {};
   state.updatedAt = raw.updatedAt || null;
   return state;
 }
@@ -218,7 +226,7 @@ function toListObject(state) {
   return {
     parent_page: RULES_PARENT_PAGE,
     date: RULES_DATE,
-    lists: [{ title: '__recurring_rules__', visible: false, color: '#000000', items: state.rules, ledger: state.ledger }],
+    lists: [{ title: '__recurring_rules__', visible: false, color: '#000000', items: state.rules, ledger: state.ledger, stats: state.stats }],
     timestamp: state.updatedAt || new Date().toISOString(),
   };
 }
@@ -226,7 +234,7 @@ function toListObject(state) {
 function fromListObject(obj) {
   const list = obj && Array.isArray(obj.lists) ? obj.lists[0] : null;
   if (!list) return null;
-  return normalizeState({ rules: list.items, ledger: list.ledger, updatedAt: obj.timestamp });
+  return normalizeState({ rules: list.items, ledger: list.ledger, stats: list.stats, updatedAt: obj.timestamp });
 }
 
 export function loadLocal() {
@@ -268,13 +276,38 @@ function pruneLedger(ledger, today = getTodayDate()) {
   return out;
 }
 
+function pruneStats(stats, today = getTodayDate()) {
+  const cutoff = addDays(today, -LEDGER_KEEP_DAYS);
+  const out = {};
+  Object.entries(stats || {}).forEach(([id, s]) => {
+    if (!s || typeof s !== 'object') return;
+    const outcomes = Object.fromEntries(Object.entries(s.outcomes || {}).filter(([d]) => d >= cutoff));
+    out[id] = { ...s, outcomes };
+  });
+  return out;
+}
+
+// Backend saves run one at a time, in order, so two quick saves (e.g. the ledger after creating
+// instances, then stats) can't arrive out of order and leave the older one stored.
+let saveChain = Promise.resolve();
+function queueBackendSave(state) {
+  const run = saveChain.then(() => createList(toListObject(state)));
+  saveChain = run.catch(() => {});
+  return run;
+}
+
 /** Save rules locally and (if logged in) to the backend. Returns the saved state. */
 export async function saveRules(state, isAuthenticated) {
-  const next = { ...normalizeState(state), ledger: pruneLedger(state.ledger), updatedAt: new Date().toISOString() };
+  const next = {
+    ...normalizeState(state),
+    ledger: pruneLedger(state.ledger),
+    stats: pruneStats(state.stats),
+    updatedAt: new Date().toISOString(),
+  };
   saveLocal(next);
   if (isAuthenticated) {
     try {
-      await createList(toListObject(next));
+      await queueBackendSave(next);
     } catch (e) {
       console.warn('Failed to save recurring tasks to the backend:', e);
     }
@@ -304,5 +337,86 @@ export async function upsertRule(rule, isAuthenticated) {
 
 export async function deleteRule(id, isAuthenticated) {
   const state = await loadRules(isAuthenticated);
-  return saveRules({ ...state, rules: state.rules.filter((r) => r.id !== id) }, isAuthenticated);
+  const stats = { ...(state.stats || {}) };
+  delete stats[id];
+  return saveRules({ ...state, rules: state.rules.filter((r) => r.id !== id), stats }, isAuthenticated);
+}
+
+// ── stats (T-012) ────────────────────────────────────────────────────────
+
+export function emptyStats() {
+  return { completedCount: 0, missedCount: 0, lastCompletedDate: null, currentStreak: 0, outcomes: {} };
+}
+
+/** Completed instances in a row, newest first, up to the latest miss (open days don't break it). */
+function streakOf(outcomes) {
+  let streak = 0;
+  const dates = Object.keys(outcomes).sort().reverse();
+  for (const d of dates) {
+    if (outcomes[d] !== 'completed') break;
+    streak += 1;
+  }
+  return streak;
+}
+
+/**
+ * Record that rule `ruleId`'s instance on `date` was 'completed', 'missed' or neither (null:
+ * e.g. un-completed on today or a future day). Returns the rule's new stats.
+ */
+export function applyOutcome(stats, date, outcome) {
+  const s = { ...emptyStats(), ...(stats || {}) };
+  const outcomes = { ...(s.outcomes || {}) };
+  const before = outcomes[date] || null;
+  if (before === outcome) return s;
+  if (before === 'completed') s.completedCount = Math.max(0, s.completedCount - 1);
+  if (before === 'missed') s.missedCount = Math.max(0, s.missedCount - 1);
+  if (outcome === 'completed') s.completedCount += 1;
+  if (outcome === 'missed') s.missedCount += 1;
+  if (outcome) outcomes[date] = outcome;
+  else delete outcomes[date];
+  s.outcomes = outcomes;
+  if (outcome === 'completed' && (!s.lastCompletedDate || date > s.lastCompletedDate)) {
+    s.lastCompletedDate = date;
+  } else if (before === 'completed' && s.lastCompletedDate === date) {
+    const done = Object.keys(outcomes).filter((d) => outcomes[d] === 'completed').sort();
+    s.lastCompletedDate = done.length ? done[done.length - 1] : null;
+  }
+  s.currentStreak = streakOf(outcomes);
+  return s;
+}
+
+/**
+ * Bring the stats in line with the recurring instances in `lists`: a completed instance is
+ * 'completed', an unfinished one on a past day 'missed', any other has no outcome yet.
+ * Instances of deleted rules are ignored.
+ * @returns {{ state, changed: boolean }}
+ */
+export function reconcileOutcomes(lists, state, today = getTodayDate()) {
+  const ruleIds = new Set((state && Array.isArray(state.rules) ? state.rules : []).map((r) => r.id));
+  const stats = { ...((state && state.stats) || {}) };
+  let changed = false;
+  (Array.isArray(lists) ? lists : []).forEach((list) => {
+    (list && Array.isArray(list.items) ? list.items : []).forEach((item) => {
+      if (!item || !item.recurringTaskId || !item.recurringDate || !ruleIds.has(item.recurringTaskId)) return;
+      const date = item.recurringDate;
+      let outcome = null;
+      if (item.complete) outcome = 'completed';
+      else if (date < today) outcome = 'missed';
+      const current = stats[item.recurringTaskId];
+      const previous = (current && current.outcomes && current.outcomes[date]) || null;
+      if (previous === outcome) return;
+      stats[item.recurringTaskId] = applyOutcome(current, date, outcome);
+      changed = true;
+    });
+  });
+  return { state: changed ? { ...state, stats } : state, changed };
+}
+
+/** "3 done · 1 missed · streak 2 · last done 2026-12-09" for the Settings rows. */
+export function describeStats(stats) {
+  if (!stats || (!stats.completedCount && !stats.missedCount)) return 'No completed or missed days yet';
+  const parts = [`${stats.completedCount} done`, `${stats.missedCount} missed`];
+  if (stats.currentStreak) parts.push(`streak ${stats.currentStreak}`);
+  if (stats.lastCompletedDate) parts.push(`last done ${stats.lastCompletedDate}`);
+  return parts.join(' · ');
 }

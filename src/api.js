@@ -40,6 +40,16 @@ function validateToken() {
 //             complete: boolean,
 //             status?: 'todo' | 'in-progress' | 'done'  // kanban column; `complete` wins
 //                                                       // (complete -> done), see KanbanBoard
+//             recurringTaskId?: string, recurringDate?: 'YYYY-MM-DD',  // recurring instance (T-006)
+//             // T-012 task metadata (all optional; see src/taskMeta.js):
+//             itemId?: string,             // stable UUID (T-010), the task's id everywhere
+//             description?: string,        // multi-line notes
+//             createdAt?: ISO string,      // backfilled on the next save for older items
+//             updatedAt?: ISO string,      // last edit made in the app
+//             completedAt?: ISO string,    // set/cleared together with `complete`
+//             attempts?: number,           // times moved off a past day unfinished
+//             history?: [{ date: 'YYYY-MM-DD', outcome: 'completed' | 'missed' | 'moved' }], // max 50
+//             source?: 'manual' | 'backlog' | 'recurring',
 //           },
 //           ...
 //         ]
