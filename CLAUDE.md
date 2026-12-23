@@ -54,6 +54,7 @@ src/
   date.js          # Date utility helpers (UTC-safe)
   recurring.js     # Recurring-task rules: matching, instances, storage (T-006)
   googleCalendar.js # Google Calendar connection client (status/connect/disconnect/settings)
+  backup.js        # Settings → Your data: build + download the JSON backup (T-035)
   main.js          # App entry point (imports views/cssViews/globals.css, starts token refresh timer)
 e2e/               # Playwright UI tests (see e2e/README.md)
   support/mock-api.js  # Fake backend (intercepts http://localhost:3000/api/**)
@@ -72,7 +73,7 @@ e2e/               # Playwright UI tests (see e2e/README.md)
 | `/about-me` | AboutMe | No |
 | `/Streaks` | Habits | No |
 | `/Stats` | Stats | No |
-| `/settings` | Settings (theme, recurring tasks, Google Calendar) | No |
+| `/settings` | Settings (theme, recurring tasks, Google Calendar, your data) | No |
 | `/projects/:slug` | ProjectDetail | No |
 | `/study` | Study (home) | No |
 | `/study/folder/:id` | Study (folder drill-down) | No |
@@ -174,6 +175,7 @@ Edited via the Settings page with `vue-color` color pickers.
 | `recurring-tasks` | `{ rules, ledger, updatedAt }` local copy of recurring-task rules |
 | `pomodoro_show_pip` | Pomodoro picture-in-picture preference |
 | `study-data` | `{ folders, sets }` — all flashcard data |
+| `backup:lastExportedAt` | ISO time of the last Settings → Your data backup download (T-035) |
 
 ---
 
@@ -263,12 +265,13 @@ The visual gives a memento-mori perspective on time.
 
 **File:** `src/views/Settings.vue`
 
-Theme colours, recurring tasks and the Google Calendar connection. The page scrolls itself (`height: calc(100vh - var(--app-topbar-height))`).
+Theme colours, recurring tasks, the Google Calendar connection and Your data (backup download). The page scrolls itself (`height: calc(100vh - var(--app-topbar-height))`).
 
 **Key components:**
 - `ColorPicker.vue` — Wraps `vue-color` for primary, secondary, and accent color selection; `Button.vue` — Save/apply. Changes update CSS variables on `:root` and persist to `localStorage('siteColors')`.
 - `RecurringTasksSettings.vue` (T-006) — create/edit/pause/delete rules: every day, weekly on chosen days (`DaysOfTheWeek`), every N days, monthly on a day (29–31 → last day of short months). Logic in `src/recurring.js`; rules saved via the lists API (`parent_page: 'recurring-tasks'`) + localStorage. Instances are added when a day (today or later) is opened; a ledger prevents duplicates and resurrecting deleted instances. The item editor's "repeat?" menu creates a rule from an item.
 - `GoogleCalendarSettings.vue` — Connect / Reconnect (revoked) / Disconnect Google Calendar; shows the result of the OAuth redirect (`?google=connected|error&reason=`); renders `GoogleCalendarImportSettings.vue` (T-009) and `GoogleCalendarExportSettings.vue` (T-010) when connected.
+- `DataSettings.vue` (T-035) — **Your data**: *Download backup* saves `portfolio-backup-<YYYY-MM-DD>.json` (Blob download). Logged in: backend `GET /export` (every list page, streaks, flashcard folders/sets/cards with SM-2 state, Google Calendar settings) + a `device` block; logged out: `account: null` + `device` only. `device.localStorage` is every localStorage key (values JSON-parsed when possible) except `token` and credential-like keys (`/token|secret|password|credential/i`). Shows "Preparing…" while building, an inline error with Retry on failure (no partial file), a summary ("Saved N days, N habits, N decks (N cards)") and "Last backup: …" (`backup:lastExportedAt`). Logic in `src/backup.js`; `format: 'portfolio-backup'`, `version: 1` for a future restore.
 
 ---
 

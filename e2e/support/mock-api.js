@@ -157,11 +157,29 @@ class MockApi {
       return json(200, { calendars: this.googleCalendars });
     }
 
+    // ── data export (T-035): the seeded lists, nothing else ─────────────
+    if (path === '/export' && method === 'GET') return json(200, this.exportBody());
+
     // ── streaks / flashcards: empty but valid ───────────────────────────
     if (path === '/streaks') return json(200, { success: true, data: [] });
     if (path.startsWith('/flashcards')) return json(200, { success: true, data: [] });
 
     return json(200, { success: true });
+  }
+
+  /** Default GET /export body: the seeded lists, no habits or flashcards. Override with mockApi.on('GET', '/export', ...). */
+  exportBody() {
+    const lists = [...this.lists.entries()]
+      .map(([key, value]) => {
+        const [parent_page, date] = key.split('|');
+        return { parent_page, date, lists: value, timestamp: new Date(0).toISOString(), last_modified: new Date(0).toISOString() };
+      })
+      .sort((a, b) => a.parent_page.localeCompare(b.parent_page) || a.date.localeCompare(b.date));
+    return {
+      format: 'portfolio-backup', version: 1, exportedAt: new Date().toISOString(), account: { email: this.user.email },
+      lists, streaks: [], flashcards: { folders: [], sets: [], cards: [] },
+      googleCalendar: { connected: this.google.connected, email: this.google.email, settings: this.google.settings },
+    };
   }
 
   cors() {
