@@ -24,6 +24,15 @@ builders. It also answers `https://calendar.google.com/**` locally so clicking a
 Tests that move time use `page.clock.install({ time })` + `runFor`, not `setFixedTime` (lodash debounce
 never fires under a frozen `Date.now`).
 
+Offline study (T-019): `e2e/support/mock-review-queue.js` — `makeSet(title, [[term, definition], ...])`,
+`installDeckBackend(mockApi, { sets })` (fake `/flashcards/folders/*`, `/sets/:id`, `POST /flashcards/reviews`
+with idempotent ids, legacy `POST /cards/:id/review`; `backend.mode = 'no-batch' | 'migration-missing'`,
+`backend.loseResponses = n`, `backend.deleteCard(id)`; inspect `backend.reviews` / `batchCalls` / `legacyCalls`),
+`blockApi(page)` (backend unreachable, returns `unblock`), `goOffline` / `goOnline` (browser offline mode + the
+`online`/`offline` events; it also blocks the API, because Playwright's offline mode doesn't stop `page.route`
+answers), `storedQueue(page)`. Specs: `e2e/offline-study.spec.js` (UI) and `e2e/review-queue-unit.spec.js`
+(Node-only unit tests of `src/studyOffline/reviewQueue.js`, desktop project only).
+
 ## Mobile layout check (T-025)
 
 The `mobile` project (Pixel 7, 412 x 915) proves things *work* on a phone; `expectFitsMobile`

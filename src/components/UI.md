@@ -208,8 +208,14 @@ Clickable set tile showing card count, due badge, and new badge.
 ```html
 <SetCard :set="s" :dueCount="5" @study="study" @edit="edit" @delete="del" />
 ```
-- **Props:** `set` `{ id, title, cards[] }`, `dueCount` (Number)
-- **Emits:** `study`, `edit`, `delete`
+- **Props:** `set` `{ id, title, cards[] }`, `dueCount` (Number), `kept` (Boolean: shows the "Offline" badge), `canKeepOffline` (Boolean: adds "Keep offline" / "Remove offline copy" to the menu)
+- **Emits:** `study`, `edit`, `delete`, `toggle-offline` (the set)
+
+### `StudySyncStatus.vue`
+T-019 pill for the offline review queue: "Offline", "N reviews waiting to sync" (with a sync-now button), "Syncing N reviews…", "All reviews synced" (a few seconds). Hidden otherwise. Reads `syncState` from `src/studyOffline/reviewSync.js`; no props. Full text in `aria-label`; on narrow screens only the count shows.
+```html
+<StudySyncStatus v-if="$store.state.isAuthenticated" />
+```
 
 ### `FlashcardDisplay.vue`
 3-D flip card. Clicking reveals the back face; emits `flip` once.  

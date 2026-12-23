@@ -177,6 +177,8 @@ Edited via the Settings page with `vue-color` color pickers.
 | `recurring-tasks` | `{ rules, ledger, stats, updatedAt }` local copy of recurring-task rules (+ per-rule stats, T-012) |
 | `pomodoro_show_pip` | Pomodoro picture-in-picture preference |
 | `study-data` | `{ folders, sets }` — all flashcard data |
+| `study-review-queue` | T-019: `[{ id, userId, cardId, setId, rating, grade, reviewedAt, contentHash }]` — reviews waiting to be sent (`src/studyOffline/reviewQueue.js`) |
+| `study-offline-decks` | T-019: `{ [setId]: { title, cardCount, savedAt } }` — index of decks kept offline (cards in IndexedDB `portfolio-study-offline` / `decks`) |
 
 ---
 
@@ -316,8 +318,9 @@ Home page for the ANKI-style flashcard system. Shows folders and sets in a respo
 - "ANKI All" button counts all due cards across the visible scope; launches a session with only due cards (`buildSession(sets, 'due')`)
 - Clicking a set starts a full study session — due + new cards up to `newPerDay` (`buildSession([set], 'study')`)
 - Before navigating, populates `studySession.js` singleton with `cards` and an async `onRate(cardId, setId, rating)` callback
-- `onRate` (authenticated): calls `flashcardApi.reviewCard` → gets back updated SM-2 state → applies to local card
+- `onRate` (authenticated, T-019): writes the review to the persistent queue (`queueReview` in `src/studyOffline/reviewSync.js`) with its time, updates the kept offline copy with local SM-2, and sends the queue (`POST /flashcards/reviews`; falls back to `POST /cards/:id/review` per card on a 404/503 `migration_required`). The session never waits for the network.
 - `onRate` (unauthenticated): applies local SM-2 via `reviewCard()` from `anki.js`
+- **Offline study (T-019):** the queue is sent right away, on `online`, at app start (`startReviewSync()` in `main.js`), on study pages, when the tab becomes visible and on a 5 s → 60 s back-off; entries leave it only when the server accepts them (applied/duplicate) or can never apply them (skipped: card deleted; rejected: > 30 days old). Each has a client UUID, so retries are idempotent. Deck menu → **Keep offline** stores the deck in IndexedDB (`src/studyOffline/offlineDecks.js`); without a connection, `startSetStudy` / ANKI All use the kept copy. Kept decks are re-downloaded after the queue is sent. `StudySyncStatus.vue` shows Offline / N reviews waiting / Syncing / All reviews synced (Study top bar, session header and summary).
 - Set CRUD: create → POST set + batch POST cards; update → PUT set + diff cards (delete removed, PUT existing, POST new); delete → DELETE set (backend cascades to cards)
 
 **ANKI algorithm:** `src/anki.js` — SM-2 (easeFactor, interval, repetitions, nextReview). Ratings: 0=Again, 1=Hard, 2=Good, 3=Easy. Backend SM-2 is authoritative when authenticated (frontend grades map to backend 0-5 scale via `[1,3,4,5]`).

@@ -11,6 +11,7 @@
       </div>
 
       <div class="top-actions">
+        <StudySyncStatus v-if="isAuthenticated" />
         <button
           class="anki-all-btn"
           :disabled="totalDue === 0 || loading"
@@ -32,6 +33,14 @@
 
     <!-- Loading indicator -->
     <div v-if="loading" class="loading-bar" />
+
+    <!-- Offline study messages (T-019) -->
+    <Transition name="fade">
+      <div v-if="notice" class="study-notice" role="status" data-testid="study-notice">
+        <span class="study-notice-text">{{ notice }}</span>
+        <button class="study-notice-close" @click="notice = ''" title="Dismiss" aria-label="Dismiss">✕</button>
+      </div>
+    </Transition>
 
     <!-- ANKI explanation (root only, dismissible) -->
     <Transition name="fade">
@@ -96,6 +105,9 @@
         <SetCard
           :set="element"
           :dueCount="element.dueCount ?? getDueCount(element.cards)"
+          :kept="isKeptDeck(element.id)"
+          :canKeepOffline="isAuthenticated"
+          @toggle-offline="toggleKeepOffline"
           @study="startSetStudy(element)"
           @edit="openSetModal"
           @delete="confirmDeleteSet"
@@ -150,10 +162,13 @@ import FolderModal   from '@/components/FlashcardComponents/FolderModal.vue';
 import FolderTree    from '@/components/FlashcardComponents/FolderTree.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import StudySettingsModal from '@/components/FlashcardComponents/StudySettingsModal.vue';
+import StudySyncStatus from '@/components/FlashcardComponents/StudySyncStatus.vue';
 import draggable     from 'vuedraggable';
 import session       from '@/studySession.js';
 import { getDueCount, buildSession, reviewCard } from '@/anki';
-import { flashcardApi, normalizeSet, normalizeCard, flattenFolderTree, normalizeAnkiResponse } from '@/api/flashcards';
+import { flashcardApi, normalizeSet, normalizeCard, flattenFolderTree } from '@/api/flashcards';
+import { syncState, queueReview, flushReviews, deckFromBackend, withPendingReviews } from '@/studyOffline/reviewSync';
+import { keptIndex, saveDeck, getDeck, removeDeck } from '@/studyOffline/offlineDecks';
 import { loadSettings, saveSettings } from '@/studySettings.js';
 import { DEFAULT_FOLDERS, DEFAULT_SETS } from '@/studyDefaults.js';
 
@@ -162,7 +177,7 @@ const ANKI_INFO_KEY = 'study-anki-info-dismissed';
 
 export default {
   name: 'StudyPage',
-  components: { FolderCard, SetCard, FolderModal, FolderTree, ConfirmDialog, StudySettingsModal, draggable },
+  components: { FolderCard, SetCard, FolderModal, FolderTree, ConfirmDialog, StudySettingsModal, StudySyncStatus, draggable },
 
   props: {
     folderId: { type: [String, Number], default: null },
@@ -184,6 +199,8 @@ export default {
       showSettingsModal:    false,
       studySettings:        loadSettings(),
       isMobile:             typeof window !== 'undefined' && window.innerWidth <= 768,
+      keptDecks:            keptIndex(),  // T-019: decks kept for offline study
+      notice:               '',
     };
   },
 
@@ -239,10 +256,15 @@ export default {
 
   mounted() {
     window.addEventListener('resize', this.updateIsMobile);
+    window.addEventListener('study-offline-decks-changed', this.refreshKeptIndex);
+    // Study pages send reviews left from earlier (T-019); no request when nothing is waiting.
+    flushReviews({ reason: 'page' });
   },
 
   beforeUnmount() {
     window.removeEventListener('resize', this.updateIsMobile);
+    window.removeEventListener('study-offline-decks-changed', this.refreshKeptIndex);
+    clearTimeout(this._noticeTimer);
   },
 
   watch: {
@@ -444,6 +466,10 @@ export default {
         this.launchSession(this.folderId ? this.visibleSets : this.sets, 'due', 'ANKI All');
         return;
       }
+      if (!syncState.online) {
+        await this._launchOfflineAnkiAll();
+        return;
+      }
       // Online: ask the backend for the recursive due/new card list directly — no need
       // to have sets' cards hydrated locally.
       this.loading = true;
@@ -452,28 +478,46 @@ export default {
           ? await flashcardApi.getFolderStudy(this.folderId)
           : await flashcardApi.getAllCards();
         const rawCards = Array.isArray(res) ? res : (res?.cards ?? []);
-        const cards = rawCards.map(c => normalizeCard(c, c.set_id));
+        const cards = withPendingReviews(rawCards.map(c => ({ ...normalizeCard(c, c.set_id), contentHash: c.content_hash ?? null })));
         this.launchCardsSession(cards, 'ANKI All');
       } catch (err) {
         console.warn('ANKI All fetch failed, falling back to local cache:', err);
-        this.launchSession(this.folderId ? this.visibleSets : this.sets, 'due', 'ANKI All');
+        await this._launchOfflineAnkiAll();
       } finally {
         this.loading = false;
       }
     },
 
     async startSetStudy(set) {
-      // Cards are never cached — always refetch so study uses the latest content.
+      // Signed in: fetch the deck so study uses the latest content. Without a connection, a deck
+      // kept offline (T-019) is studied from its copy on the device.
       let full = set;
       if (this.isAuthenticated) {
-        this.loading = true;
-        try {
-          const data = await flashcardApi.getSet(set.id);
-          full = normalizeSet(data);
-        } catch (err) {
-          console.warn('Set fetch failed, using in-memory data:', err);
-        } finally {
-          this.loading = false;
+        const kept = this.isKeptDeck(set.id);
+        let fetched = false;
+        if (syncState.online || !kept) {
+          this.loading = true;
+          try {
+            const deck = deckFromBackend(await flashcardApi.getSet(set.id));
+            deck.cards = withPendingReviews(deck.cards); // reviews the server hasn't received yet
+            full = deck;
+            fetched = true;
+            if (kept) saveDeck(deck).catch(err => console.warn('Offline copy not refreshed:', err));
+          } catch (err) {
+            console.warn('Set fetch failed:', err);
+          } finally {
+            this.loading = false;
+          }
+        }
+        if (!fetched) {
+          const copy = kept ? await getDeck(set.id).catch(() => null) : null;
+          if (copy) {
+            full = copy;
+            this.showNotice(`No connection: studying the offline copy of "${copy.title}". Reviews sync when you're back online.`);
+          } else if (!set.cards?.length) {
+            this.showNotice(`"${set.title}" can't be loaded without a connection. Use "Keep offline" in a deck's menu to study it offline.`);
+            return;
+          }
         }
       }
       if (this.isMobile && this.studySettings.flashcardsType === 'media') {
@@ -492,55 +536,100 @@ export default {
       }
       session.cards = cards;
       session.title = title;
-      const isAuth  = this.isAuthenticated;
-      session.onRate = async (cardId, setId, rating) => {
-        if (isAuth) {
-          try {
-            const res = await flashcardApi.reviewCard(cardId, rating);
-            this._applyAnkiUpdate(cardId, setId, normalizeAnkiResponse(res));
-          } catch (err) {
-            console.warn('Review sync failed, applying local SM-2:', err);
-            this._localReview(cardId, setId, rating);
-          }
-        } else {
-          this._localReview(cardId, setId, rating);
-        }
-        this.persist();
-      };
+      session.onRate = this._makeOnRate(this.isAuthenticated);
       this.$router.push({ name: 'StudySession' });
     },
 
     launchSession(sets, mode, title) {
       const cards = buildSession(sets, mode);
-      if (!cards.length) return;
+      if (!cards.length) {
+        this.showNotice(`Nothing to study in "${title}" right now: no cards are due or new.`);
+        return;
+      }
 
       session.cards = cards;
       session.title = title;
-
-      const isAuth = this.isAuthenticated;
-
-      session.onRate = async (cardId, setId, rating) => {
-        if (isAuth) {
-          try {
-            const res = await flashcardApi.reviewCard(cardId, rating);
-            this._applyAnkiUpdate(cardId, setId, normalizeAnkiResponse(res));
-          } catch (err) {
-            console.warn('Review sync failed, applying local SM-2:', err);
-            this._localReview(cardId, setId, rating);
-          }
-        } else {
-          this._localReview(cardId, setId, rating);
-        }
-        this.persist();
-      };
-
+      session.onRate = this._makeOnRate(this.isAuthenticated);
       this.$router.push({ name: 'StudySession' });
     },
 
-    _applyAnkiUpdate(cardId, setId, updatedAnki) {
-      const set  = this.sets.find(s => s.id === setId);
-      const card = set?.cards.find(c => c.id === cardId);
-      if (card) card.anki = updatedAnki;
+    // Signed in: every review goes into the persistent queue first (T-019) with its time, and is
+    // sent from there (now, or when the connection is back). The local SM-2 update keeps the
+    // in-memory decks consistent meanwhile. Signed out: local SM-2 only.
+    _makeOnRate(isAuth) {
+      return async (cardId, setId, rating) => {
+        if (isAuth) {
+          const card = session.cards.find(c => c.id === cardId);
+          queueReview({ cardId, setId, rating, contentHash: card?.contentHash ?? null });
+        }
+        this._localReview(cardId, setId, rating);
+        this.persist();
+      };
+    },
+
+    // ANKI All without a connection: due cards of the decks in scope, using kept offline copies.
+    async _launchOfflineAnkiAll() {
+      const scope = this.folderId ? this.visibleSets : this.sets;
+      const sets = await Promise.all(scope.map(async s => {
+        if (s.cards?.length || !this.isKeptDeck(s.id)) return s;
+        const copy = await getDeck(s.id).catch(() => null);
+        return copy ? { ...s, cards: copy.cards } : s;
+      }));
+      if (!buildSession(sets, 'due').length) {
+        this.showNotice('No connection, and none of your offline decks have cards due.');
+        return;
+      }
+      this.launchSession(sets, 'due', 'ANKI All');
+    },
+
+    // ── Offline decks (T-019) ─────────────────────────────────────────────
+
+    isKeptDeck(setId) {
+      return Object.prototype.hasOwnProperty.call(this.keptDecks, String(setId));
+    },
+
+    refreshKeptIndex() {
+      this.keptDecks = keptIndex();
+    },
+
+    showNotice(message) {
+      this.notice = message;
+      clearTimeout(this._noticeTimer);
+      this._noticeTimer = setTimeout(() => { this.notice = ''; }, 8000);
+    },
+
+    async toggleKeepOffline(set) {
+      if (this.isKeptDeck(set.id)) {
+        try {
+          await removeDeck(set.id);
+          this.showNotice(`Removed the offline copy of "${set.title}".`);
+        } catch (err) {
+          console.warn('Offline copy not removed:', err);
+        }
+        this.refreshKeptIndex();
+        return;
+      }
+      let deck;
+      this.loading = true;
+      try {
+        deck = deckFromBackend(await flashcardApi.getSet(set.id));
+        deck.cards = withPendingReviews(deck.cards);
+      } catch (err) {
+        console.warn('Deck fetch for offline copy failed:', err);
+        this.showNotice(`Couldn't save "${set.title}" for offline study: no connection. Try again when you're online.`);
+        return;
+      } finally {
+        this.loading = false;
+      }
+      try {
+        await saveDeck(deck);
+        const n = deck.cards.length;
+        this.showNotice(`"${deck.title}" is kept on this device (${n} card${n === 1 ? '' : 's'}). You can study it offline.`);
+      } catch (err) {
+        console.warn('Offline copy not saved:', err);
+        this.showNotice('This browser can\'t store decks for offline study.');
+      }
+      this.refreshKeptIndex();
     },
 
     _localReview(cardId, setId, rating) {
@@ -820,6 +909,33 @@ export default {
 }
 .anki-info-close:hover { opacity: 0.9; }
 
+/* ── Offline notice (T-019) ── */
+.study-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 1rem 1.5rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  border: 0.0625rem solid var(--secondaryColor);
+  background: var(--secondaryColor);
+  color: var(--accentColor);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.study-notice-text { flex: 1; }
+.study-notice-close {
+  background: none;
+  border: none;
+  color: var(--accentColor);
+  opacity: 0.45;
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 0.15rem;
+  line-height: 1;
+}
+.study-notice-close:hover { opacity: 0.9; }
+
 /* ── Grid ── */
 .content-grid {
   display: grid;
@@ -863,7 +979,8 @@ export default {
     padding: 1rem;
     gap: 0.6rem;
   }
-  .anki-info {
+  .anki-info,
+  .study-notice {
     margin: 0.75rem 1rem 0;
   }
 }
