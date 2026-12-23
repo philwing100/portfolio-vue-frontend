@@ -11,6 +11,7 @@
  *   PUT    /cards/:id               — update card term/definition
  *   DELETE /cards/:id               — delete card
  *   POST   /cards/:id/review        — submit review grade, returns updated SM-2 state
+ *   POST   /reviews                 — queued reviews in order (T-019): [{ id, card_id, grade, reviewed_at, content_hash? }]
  *   PATCH  /sets/:id/move           — move a set; body { folder_id: uuid|null }
  *   GET    /cards/all               — all due+new cards; optional ?page=&limit=
  *   GET    /study/folder/:folderId  — folder-scoped study session (recursive)
@@ -180,6 +181,18 @@ export const flashcardApi = {
     `/flashcards/cards/${cardId}/review`,
     { grade: GRADE_MAP[rating] }
   ).then(unwrap),
+
+  // Offline review queue (T-019, src/studyOffline/): send queued entries in order, each with its
+  // own id (idempotent) and review time. Resolves to the per-entry results.
+  submitReviews: (entries) => axios.post('/flashcards/reviews', {
+    reviews: entries.map(e => ({
+      id:          e.id,
+      card_id:     e.cardId,
+      grade:       e.grade,
+      reviewed_at: e.reviewedAt,
+      ...(e.contentHash ? { content_hash: e.contentHash } : {}),
+    })),
+  }, { timeout: 20000 }).then(unwrap).then(d => d?.results ?? []),
 
   // All due+new cards across all sets (optional pagination)
   getAllCards: (params) => axios.get('/flashcards/cards/all', { params }).then(unwrap),

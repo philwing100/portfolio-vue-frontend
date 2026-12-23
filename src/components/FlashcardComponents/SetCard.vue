@@ -6,11 +6,12 @@
         <span>{{ set.cards.length }} card{{ set.cards.length !== 1 ? 's' : '' }}</span>
         <span v-if="dueCount > 0" class="badge badge-due">{{ dueCount }} due</span>
         <span v-if="newCount > 0" class="badge badge-new">{{ newCount }} new</span>
+        <span v-if="kept" class="badge badge-offline" title="Kept on this device for offline study">Offline</span>
       </div>
     </div>
     <div @click.stop>
       <ContextMenu
-        :items="[{ label: 'Edit' }, { label: 'Delete' }]"
+        :items="menuItems"
         @select="handleMenuSelect"
       />
     </div>
@@ -27,9 +28,17 @@ export default {
   props: {
     set:      { type: Object, required: true },
     dueCount: { type: Number, default: 0 },
+    // T-019: offline copy. canKeepOffline shows the menu option (signed-in decks only).
+    kept:           { type: Boolean, default: false },
+    canKeepOffline: { type: Boolean, default: false },
   },
-  emits: ['study', 'edit', 'delete'],
+  emits: ['study', 'edit', 'delete', 'toggle-offline'],
   computed: {
+    menuItems() {
+      const items = [{ label: 'Edit' }, { label: 'Delete' }];
+      if (this.canKeepOffline) items.push({ label: this.kept ? 'Remove offline copy' : 'Keep offline' });
+      return items;
+    },
     newCount() {
       return this.set.cards.filter(isNew).length;
     },
@@ -38,6 +47,7 @@ export default {
     handleMenuSelect(item) {
       if (item.label === 'Edit')   this.$emit('edit',   this.set);
       if (item.label === 'Delete') this.$emit('delete', this.set.id);
+      if (item.label === 'Keep offline' || item.label === 'Remove offline copy') this.$emit('toggle-offline', this.set);
     },
   },
 };
@@ -58,6 +68,13 @@ export default {
 .set-card:hover {
   opacity: 0.85;
   transform: translateY(-2px);
+}
+/* Lift the tile while it's hovered or its menu has focus: hover makes it a stacking context
+   (opacity/transform), and its open menu would otherwise sit under the tiles that follow. */
+.set-card:hover,
+.set-card:focus-within {
+  position: relative;
+  z-index: 2;
 }
 .set-card:active {
   transform: translateY(0);
@@ -94,4 +111,5 @@ export default {
 }
 .badge-due { background: #e53935; color: #fff; }
 .badge-new { background: #1e88e5; color: #fff; }
+.badge-offline { background: transparent; color: var(--accentColor); border: 0.0625rem solid var(--accentColor); }
 </style>

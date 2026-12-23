@@ -20,6 +20,7 @@
         </div>
       </div>
 
+      <StudySyncStatus v-if="$store.state.isAuthenticated" class="summary-sync" />
       <button class="btn-primary" @click="$router.push('/study')">Back to Study</button>
     </div>
 
@@ -30,7 +31,10 @@
       <div class="session-header">
         <button class="btn-ghost" @click="$router.push('/study')">✕ End</button>
         <span class="session-title">{{ session.title }}</span>
-        <span class="progress-text">{{ currentIndex + 1 }} / {{ cards.length }}</span>
+        <span class="header-right">
+          <StudySyncStatus v-if="$store.state.isAuthenticated" />
+          <span class="progress-text">{{ currentIndex + 1 }} / {{ cards.length }}</span>
+        </span>
       </div>
 
       <!-- Progress bar -->
@@ -68,12 +72,14 @@
 
 <script>
 import FlashcardDisplay from '@/components/FlashcardComponents/FlashcardDisplay.vue';
+import StudySyncStatus  from '@/components/FlashcardComponents/StudySyncStatus.vue';
+import { flushReviews } from '@/studyOffline/reviewSync';
 import session          from '@/studySession.js';
 import { RATINGS } from '@/anki';
 
 export default {
   name: 'StudySession',
-  components: { FlashcardDisplay },
+  components: { FlashcardDisplay, StudySyncStatus },
 
   data() {
     return {
@@ -103,6 +109,7 @@ export default {
 
   mounted() {
     window.addEventListener('keydown', this.onKeyDown);
+    flushReviews({ reason: 'page' }); // T-019: send reviews left from earlier, if any
   },
 
   beforeUnmount() {
@@ -193,6 +200,14 @@ export default {
   font-size: 1rem;
   font-weight: 600;
   color: var(--accentColor);
+}
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.summary-sync {
+  margin-bottom: 1rem;
 }
 .progress-text {
   font-size: 0.85rem;

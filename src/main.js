@@ -5,6 +5,7 @@ import store from './store';
 import router from './router';
 import axios from 'axios';
 import { startTokenRefreshTimer } from './axios';
+import { startReviewSync } from './studyOffline/reviewSync';
 
 axios.defaults.withCredentials = true;
 
@@ -18,4 +19,5 @@ app.use(router);
 store.dispatch('checkAuth').finally(() => {
 	app.mount('#app');
 	startTokenRefreshTimer();
+	startReviewSync(); // T-019: send flashcard reviews queued while offline
 });
