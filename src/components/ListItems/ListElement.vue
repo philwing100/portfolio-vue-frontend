@@ -55,6 +55,19 @@
       </div>
     </div>
 
+    <!-- T-012: a past day's unfinished tasks can be moved to today (each counts one attempt) -->
+    <div v-if="pastDay && unfinishedCount > 0" class="rollover-bar" data-testid="rollover-bar">
+      <span>{{ unfinishedCount }} unfinished task{{ unfinishedCount === 1 ? '' : 's' }} on this past day</span>
+      <button
+        type="button"
+        class="rollover-btn"
+        data-testid="rollover-button"
+        :disabled="dayActionBusy"
+        @click="$emit('roll-over')"
+      >Move to today</button>
+    </div>
+    <p v-if="dayActionError" class="day-action-error" role="alert" data-testid="day-action-error">{{ dayActionError }}</p>
+
     <div class="ListContainer">
       <ul class="ListItem">
         <li v-for="(item, index) in currentItems" :key="index" draggable="true" @dragstart="dragStart(index)"
@@ -73,6 +86,12 @@
               @input="saveEditableText(index, $event)" spellcheck="false">
               {{ item.textString }}
             </div>
+            <span v-if="item.description || item.attempts" class="item-badges">
+              <span v-if="item.description" class="item-badge" title="Has a description" data-testid="item-has-description">
+                <i class="fa-solid fa-align-left"></i>
+              </span>
+              <span v-if="item.attempts" class="item-badge" :title="attemptsLabel(item)" data-testid="item-attempts">↻{{ item.attempts }}</span>
+            </span>
           </div>
 
           <div v-if="editingIndex === index" class="inline-editor" @click.stop>
@@ -97,6 +116,21 @@
               </div>
             </div>
 
+            <div class="editor-row">
+              <label class="editor-label editor-description">
+                Description
+                <textarea
+                  v-model="editingTemp.description"
+                  class="editor-textarea"
+                  rows="2"
+                  maxlength="4000"
+                  placeholder="Notes, links, steps…"
+                  data-testid="item-description"
+                ></textarea>
+              </label>
+            </div>
+            <div v-if="metaLine(editingTemp)" class="editor-meta" data-testid="item-meta">{{ metaLine(editingTemp) }}</div>
+
             <div class="editor-row actions-row">
               <div class="actions-left">
                 <ContextMenu
@@ -114,6 +148,15 @@
               </div>
 
               <div class="editor-actions">
+                <button
+                  v-if="backlogEnabled && item.textString"
+                  type="button"
+                  class="recurring-btn"
+                  data-testid="item-to-backlog"
+                  :disabled="dayActionBusy"
+                  title="Move this task to the backlog"
+                  @click="moveToBacklog(index)"
+                ><i class="fa-solid fa-inbox"></i> Backlog</button>
                 <button class="delete-btn" @click="deleteItem(index)"><i class="fa-solid fa-trash"></i></button>
               </div>
             </div>
@@ -137,6 +180,9 @@ import MinuteInput from './MinuteInput.vue';
 import './ListElement.css';
 import { getTodayDate } from '../../date.js';
 import { newItemId } from '../../itemIds.js';
+import {
+  newItemMeta, carriedMeta, touch, setComplete, setDescription, attemptsLabel, shortDateTime,
+} from '../../taskMeta.js';
 import { mapState } from 'vuex';
 import { debounce } from 'lodash';
 import ContextMenu from '../ContextMenu.vue';
@@ -165,8 +211,15 @@ export default {
     initialDate: {
       type: String,
       required: false,
-    }
+    },
+    // T-012: show "Backlog" in the item editor (the parent handles `move-to-backlog`)
+    backlogEnabled: { type: Boolean, default: false },
+    // T-012: the day shown is in the past (offer "Move to today" for unfinished tasks)
+    pastDay: { type: Boolean, default: false },
+    dayActionBusy: { type: Boolean, default: false },
+    dayActionError: { type: String, default: '' },
   },
+  emits: ['update:modelValue', 'move-to-backlog', 'roll-over'],
   data() {
     return {
       lists: [],
@@ -260,7 +313,12 @@ export default {
     },
     'editingTemp.recurringFrequency'() {
       this.syncEditingItemFromEditor();
-    }
+    },
+    'editingTemp.description'(value) {
+      if (this.editingIndex === null || this.editingIndex === undefined) return;
+      const item = this.currentItems[this.editingIndex];
+      if (item && setDescription(item, value)) this.saveList();
+    },
   },
   created() {
     if (this.lists.length === 0) {
@@ -309,6 +367,12 @@ export default {
     incompleteItems() {
       return this.currentItems.filter((item) => !item.complete);
     },
+    // T-012: tasks "Move to today" would take from a past day (all lists; not recurring instances)
+    unfinishedCount() {
+      return this.lists.reduce((n, list) => n + (list.items || []).filter((item) =>
+        item && !item.complete && !item.recurringTaskId && String(item.textString || '').trim()
+      ).length, 0);
+    },
     // "Repeat" shortcut: creates a real recurring-task rule from this item (T-006).
     // Rules are managed under Settings → Recurring tasks.
     recurringItems() {
@@ -324,6 +388,30 @@ export default {
     },
   },
   methods: {
+    attemptsLabel,
+    /** "Created 8 Dec 09:00 · Done 10 Dec 10:00 · Missed 2×" for the item editor (T-012). */
+    metaLine(item) {
+      if (!item) return '';
+      const parts = [];
+      if (item.createdAt) parts.push(`Created ${shortDateTime(item.createdAt)}`);
+      if (item.complete && item.completedAt) parts.push(`Done ${shortDateTime(item.completedAt)}`);
+      const missed = attemptsLabel(item);
+      if (missed) parts.push(missed);
+      return parts.join(' · ');
+    },
+    moveToBacklog(index) {
+      const item = this.currentItems[index];
+      if (!item) return;
+      if (!item.itemId) item.itemId = newItemId();
+      // send the latest text/description first so the parent moves what is on screen
+      this.saveEditor(index);
+      this.emitLists();
+      this.$emit('move-to-backlog', item.itemId);
+    },
+    /** The day an item belongs to, for its history entries. */
+    itemDate(item) {
+      return (item && item.scheduledDate) || this.initialDate || getTodayDate();
+    },
     resetForDateChange() {
       this.lists = [
         {
@@ -484,6 +572,7 @@ export default {
       const current = this.currentItems[index].textString;
       if (newText !== current) {
         this.currentItems[index].textString = newText;
+        touch(this.currentItems[index]);
         // Don't call saveList here, it's too frequent
         // Just emit the update
         this.emitLists();
@@ -509,14 +598,14 @@ export default {
       if (isChecked) {
         // Mark as complete and move to the end of the list
         if (!item.complete) {
-          item.complete = true;
+          setComplete(item, true, { date: this.itemDate(item) });
           this.currentItems.splice(this.currentItems.length, 0, item);
           this.currentItems.splice(index, 1);
         }
       } else {
         // Mark as incomplete and move just before the first completed item
         if (item.complete) {
-          item.complete = false;
+          setComplete(item, false, { date: this.itemDate(item) });
 
           // Remove from current position
           this.currentItems.splice(index, 1);
@@ -545,7 +634,7 @@ export default {
           return;
         }
 
-        item.complete = true;
+        setComplete(item, true, { date: this.itemDate(item) });
         // Move the item to the end of the list
         this.currentItems.splice(this.currentItems.length, 0, item);
         this.currentItems.splice(index, 1);
@@ -626,7 +715,7 @@ export default {
       const endTime = this.getTimeAfterMinutes(startTime, estimatedMinutes);
 
       return {
-        itemId: newItemId(),
+        ...newItemMeta('manual'),
         textString: text || '',
         scheduledCheckbox: false,
         scheduledDate: this.initialDate,
@@ -644,7 +733,8 @@ export default {
       };
     },
     // itemId: the id to keep (when this item continues an existing task), else a new one.
-    createItemWithExistingValues(text, itemId = null) {
+    // keepFrom: the task it continues; its description/attempts/history/createdAt go along (T-012).
+    createItemWithExistingValues(text, itemId = null, keepFrom = null) {
       const base = this.currentItems[this.selectedItemIndex] || {};
 
       const listColor =
@@ -657,6 +747,8 @@ export default {
       const baseEnd = baseExplicitEnd || this.getTimeAfterMinutes(baseStart, baseEstimate);
 
       return {
+        ...newItemMeta('manual'),
+        ...(itemId && keepFrom ? carriedMeta(keepFrom) : {}),
         itemId: itemId || newItemId(),
         textString: text,
         scheduledCheckbox: base.scheduledCheckbox || false,
@@ -748,7 +840,7 @@ export default {
       // the first part, unless the caret was at the very start (then the text moves down).
       const firstKeepsId = textBeforeCaret.length > 0 || textAfterCaret.length === 0;
       const baseId = baseItem && baseItem.itemId;
-      const firstItem = this.createItemWithExistingValues(textBeforeCaret, firstKeepsId ? baseId : null);
+      const firstItem = this.createItemWithExistingValues(textBeforeCaret, firstKeepsId ? baseId : null, baseItem);
 
       const baseEstimate = Number(baseItem && baseItem.taskTimeEstimate) || 30;
       const baseStart =
@@ -757,7 +849,7 @@ export default {
       const baseExplicitEnd = baseItem && (baseItem.endingTime || baseItem.scheduledEndTime) || null;
       const baseEnd = baseExplicitEnd || this.getTimeAfterMinutes(baseStart, baseEstimate);
 
-      const secondItem = this.createItemWithExistingValues(textAfterCaret, firstKeepsId ? null : baseId);
+      const secondItem = this.createItemWithExistingValues(textAfterCaret, firstKeepsId ? null : baseId, baseItem);
       secondItem.scheduledTime = baseEnd;
       secondItem.scheduledStartTime = baseEnd;
       const secondEstimate = Number(secondItem.taskTimeEstimate) || baseEstimate;
@@ -781,9 +873,10 @@ export default {
         const previousText = this.currentItems[index - 1].textString;
         const combinedText = previousText + currentText;
         // Merged item keeps the previous item's id (or the current one's if the previous was empty).
-        const keepId = previousText ? this.currentItems[index - 1].itemId : this.currentItems[index].itemId;
+        const keepFrom = previousText ? this.currentItems[index - 1] : this.currentItems[index];
+        const keepId = keepFrom.itemId;
 
-        this.currentItems.splice(index - 1, 1, this.createItemWithExistingValues(combinedText, keepId));
+        this.currentItems.splice(index - 1, 1, this.createItemWithExistingValues(combinedText, keepId, keepFrom));
         this.currentItems.splice(index, 1);
         this.selectedItemIndex = index - 1;
 
@@ -892,7 +985,7 @@ export default {
     },
     incompleteItem(index) {
       this.currentItems.splice(this.incompleteItems.length, 0, this.currentItems[this.incompleteItems.length + index]);
-      this.currentItems[index + this.incompleteItems.length + 1].complete = false;
+      setComplete(this.currentItems[index + this.incompleteItems.length + 1], false, { date: this.itemDate(this.currentItems[index + this.incompleteItems.length + 1]) });
       this.currentItems.splice(this.incompleteItems.length + index - 1, 1);
       this.saveList();
     },
@@ -991,6 +1084,8 @@ export default {
         duration = endMin - startMin;
       }
 
+      if (item.scheduledStartTime !== startStr || item.scheduledEndTime !== endStr
+        || Number(item.taskTimeEstimate) !== duration) touch(item);
       item.scheduledStartTime = startStr;
       item.scheduledEndTime = endStr;
       item.scheduledTime = startStr;
@@ -1091,6 +1186,8 @@ export default {
         duration = endMin - startMin;
       }
 
+      if (item.scheduledStartTime !== startStr || item.scheduledEndTime !== endStr
+        || Number(item.taskTimeEstimate) !== duration) touch(item);
       item.scheduledStartTime = startStr;
       item.scheduledEndTime = endStr;
       item.scheduledTime = startStr;
@@ -1358,5 +1455,77 @@ export default {
   background-color: var(--secondaryColor);
 }
 
-/* ...existing styles... */
+/* T-012: task metadata */
+.rollover-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--secondaryColor);
+  border-radius: 0.375rem;
+  color: var(--accentColor);
+  font-size: 0.875rem;
+}
+.rollover-btn {
+  background: var(--secondaryColor);
+  color: var(--accentColor);
+  border: 1px solid var(--secondaryColor);
+  border-radius: 0.25rem;
+  padding: 0.35rem 0.6rem;
+  font: inherit;
+  cursor: pointer;
+}
+.rollover-btn:hover:not(:disabled) { border-color: var(--accentColor); }
+.rollover-btn:disabled,
+.recurring-btn:disabled { opacity: 0.5; cursor: default; }
+.day-action-error {
+  margin: 0 0 0.75rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.4rem;
+  background: rgba(229, 57, 53, 0.2);
+  border: 1px solid #e53935;
+  color: var(--accentColor);
+  font-size: 0.85rem;
+}
+.item-container .item-badges {
+  margin-left: auto;
+  display: flex;
+  flex: 0 0 auto;
+}
+.item-container .item-badge {
+  flex: 0 0 auto;
+  margin-left: 0.35rem;
+  font-size: 0.72rem;
+  opacity: 0.75;
+  color: var(--accentColor);
+  white-space: nowrap;
+}
+.editor-description {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+}
+.editor-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  resize: vertical;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.25rem;
+  border: 1px solid transparent;
+  background: var(--secondaryColor);
+  color: var(--accentColor);
+  font: inherit;
+  font-size: 0.85rem;
+}
+.editor-textarea:focus { outline: none; border-color: var(--accentColor); }
+.editor-meta {
+  font-size: 0.72rem;
+  color: var(--accentColor);
+  opacity: 0.75;
+}
 </style>

@@ -103,6 +103,7 @@
           <div class="rt-rule-desc" data-testid="rt-rule-desc">
             {{ describe(rule) }} · {{ rule.listTitle }} · from {{ rule.startDate }}<template v-if="rule.endDate"> to {{ rule.endDate }}</template>
           </div>
+          <div class="rt-rule-stats" data-testid="rt-rule-stats">{{ describeStats(stats[rule.id]) }}</div>
         </div>
         <div class="rt-rule-actions">
           <button type="button" class="rt-button" data-testid="rt-edit" @click="edit(rule)">Edit</button>
@@ -119,7 +120,7 @@
 <script>
 import DaysOfTheWeek from '@/components/GeneralComponents/DaysOfTheWeek.vue';
 import { getTodayDate } from '@/date.js';
-import { loadRules, upsertRule, deleteRule, describeRule, validateRule, weekdayBit } from '@/recurring.js';
+import { loadRules, upsertRule, deleteRule, describeRule, describeStats, validateRule, weekdayBit } from '@/recurring.js';
 
 const to24 = (t) => {
   const m = /^(\d{1,2}):(\d{2})(am|pm)$/i.exec(t || '');
@@ -139,7 +140,7 @@ export default {
   name: 'RecurringTasksSettings',
   components: { DaysOfTheWeek },
   data() {
-    return { rules: [], form: null, errors: [] };
+    return { rules: [], stats: {}, form: null, errors: [] };
   },
   computed: {
     isAuth() {
@@ -160,10 +161,17 @@ export default {
   },
   methods: {
     async refresh() {
-      this.rules = (await loadRules(this.isAuth)).rules;
+      this.show(await loadRules(this.isAuth));
+    },
+    show(state) {
+      this.rules = state.rules;
+      this.stats = state.stats || {};
     },
     describe(rule) {
       return describeRule(rule);
+    },
+    describeStats(stats) {
+      return describeStats(stats);
     },
     startNew() {
       const today = getTodayDate();
@@ -200,16 +208,16 @@ export default {
       this.errors = validateRule(rule);
       if (this.errors.length) return;
       const { state } = await upsertRule(rule, this.isAuth);
-      this.rules = state.rules;
+      this.show(state);
       this.form = null;
     },
     async toggleActive(rule) {
       const { state } = await upsertRule({ ...rule, active: rule.active === false }, this.isAuth);
-      this.rules = state.rules;
+      this.show(state);
     },
     async remove(rule) {
       const state = await deleteRule(rule.id, this.isAuth);
-      this.rules = state.rules;
+      this.show(state);
       if (this.form && this.form.id === rule.id) this.form = null;
     },
   },
@@ -292,6 +300,7 @@ export default {
 .rt-rule-main { flex: 1 1 14rem; min-width: 0; }
 .rt-rule-text { font-weight: 600; }
 .rt-rule-desc { font-size: 0.82rem; opacity: 0.8; }
+.rt-rule-stats { font-size: 0.78rem; opacity: 0.7; margin-top: 0.1rem; }
 .rt-badge { font-size: 0.7rem; font-weight: 400; border: 1px solid currentColor; border-radius: 0.6rem; padding: 0 0.4rem; }
 .rt-rule-actions { display: flex; gap: 0.4rem; }
 </style>

@@ -29,8 +29,25 @@
         data-testid="backlog-item"
         :data-text="item.textString"
       >
-        <span class="backlog-item-text">{{ item.textString }}</span>
+        <div class="backlog-item-main">
+          <span class="backlog-item-text">{{ item.textString }}</span>
+          <span v-if="item.attempts" class="backlog-attempts" :title="`Missed ${item.attempts}×`" data-testid="backlog-attempts">↻{{ item.attempts }}</span>
+          <div
+            v-if="item.description && expandedId !== item.id"
+            class="backlog-item-description"
+            data-testid="backlog-description-preview"
+          >{{ item.description }}</div>
+        </div>
         <div class="backlog-item-actions">
+          <button
+            type="button"
+            class="backlog-btn"
+            :aria-expanded="String(expandedId === item.id)"
+            :aria-label="`${expandedId === item.id ? 'Close' : 'Edit'} the description of '${item.textString}'`"
+            :title="expandedId === item.id ? 'Close' : 'Description'"
+            data-testid="backlog-expand"
+            @click="toggleExpanded(item)"
+          >{{ expandedId === item.id ? 'Done' : 'Notes' }}</button>
           <button
             type="button"
             class="backlog-btn"
@@ -59,6 +76,21 @@
             @click="$emit('delete', item)"
           >✕</button>
         </div>
+        <div v-if="expandedId === item.id" class="backlog-item-editor">
+          <textarea
+            v-model="draft"
+            class="backlog-textarea"
+            rows="3"
+            maxlength="4000"
+            placeholder="Notes, links, steps…"
+            :aria-label="`Description of '${item.textString}'`"
+            data-testid="backlog-description"
+            @blur="commitDraft(item)"
+          ></textarea>
+          <div v-if="item.createdAt" class="backlog-meta" data-testid="backlog-meta">
+            Added {{ shortDateTime(item.createdAt) }}<template v-if="item.attempts"> · Missed {{ item.attempts }}×</template>
+          </div>
+        </div>
       </li>
     </ul>
     <p v-else class="backlog-empty" data-testid="backlog-empty">
@@ -69,18 +101,19 @@
 
 <script>
 import { getTodayDate, weekDates, describeDate } from '@/date.js';
+import { shortDateTime } from '@/taskMeta.js';
 
 export default {
   name: 'BacklogView',
   props: {
-    items: { type: Array, required: true },   // backlog items { id, textString, createdAt }
+    items: { type: Array, required: true },   // backlog items { id, textString, createdAt, description?, attempts? }
     busyId: { type: String, default: null },  // item being moved/deleted right now
     error: { type: String, default: '' },
     notice: { type: String, default: '' },
   },
-  emits: ['add', 'delete', 'schedule'],
+  emits: ['add', 'delete', 'schedule', 'update-description'],
   data() {
-    return { newText: '' };
+    return { newText: '', expandedId: null, draft: '' };
   },
   computed: {
     today() {
@@ -101,6 +134,23 @@ export default {
     },
   },
   methods: {
+    shortDateTime,
+    toggleExpanded(item) {
+      if (this.expandedId === item.id) {
+        this.commitDraft(item);
+        this.expandedId = null;
+        return;
+      }
+      const open = this.items.find((i) => i.id === this.expandedId);
+      if (open) this.commitDraft(open);
+      this.expandedId = item.id;
+      this.draft = item.description || '';
+    },
+    /** Send the edited description up if it changed (on blur and when closing). */
+    commitDraft(item) {
+      if (!item || this.expandedId !== item.id) return;
+      if ((this.draft || '') !== (item.description || '')) this.$emit('update-description', item, this.draft);
+    },
     add() {
       const text = this.newText.trim();
       if (!text) return;
@@ -182,7 +232,37 @@ export default {
   padding: 0.5rem 0.6rem;
 }
 .backlog-item.busy { opacity: 0.6; }
-.backlog-item-text { flex: 1; min-width: 0; word-break: break-word; }
+.backlog-item { flex-wrap: wrap; }
+.backlog-item-main { flex: 1; min-width: 0; }
+.backlog-item-text { word-break: break-word; }
+.backlog-attempts { margin-left: 0.4rem; font-size: 0.72rem; opacity: 0.8; white-space: nowrap; }
+.backlog-item-description {
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+  opacity: 0.8;
+  white-space: pre-line;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.backlog-item-editor { flex-basis: 100%; display: flex; flex-direction: column; gap: 0.25rem; }
+.backlog-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--primaryColor);
+  background-color: var(--primaryColor);
+  color: var(--accentColor);
+  font: inherit;
+  font-size: 0.85rem;
+}
+.backlog-textarea:focus { outline: none; border-color: var(--accentColor); }
+.backlog-meta { font-size: 0.72rem; opacity: 0.75; }
 .backlog-item-actions { display: flex; gap: 0.35rem; align-items: center; flex-shrink: 0; }
 .backlog .backlog-btn,
 .backlog .backlog-select {
@@ -206,7 +286,7 @@ export default {
 
 @media (max-width: 768px) {
   .backlog-item { flex-wrap: wrap; }
-  .backlog-item-text { flex-basis: 100%; }
+  .backlog-item-main { flex-basis: 100%; }
   .backlog-item-actions { width: 100%; justify-content: flex-end; }
 }
 </style>

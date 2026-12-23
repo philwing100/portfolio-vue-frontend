@@ -26,7 +26,17 @@
 
     <div class="page-container" :style="{ 'background-color': 'var(--primaryColor)' }">
       <div class="lists-container">
-        <KanbanBoard v-if="view === 'board'" v-model:lists="dailyLists" />
+        <div v-if="view === 'board'" class="board-day">
+          <p v-if="dayActionError" class="board-error" role="alert" data-testid="day-action-error">{{ dayActionError }}</p>
+          <p v-else-if="notice" class="board-notice" role="status" data-testid="board-notice">{{ notice }}</p>
+          <KanbanBoard
+            v-model:lists="dailyLists"
+            :date="currentDate"
+            :backlogEnabled="true"
+            :busy="dayActionBusy"
+            @move-to-backlog="moveCardToBacklog"
+          />
+        </div>
         <BacklogView
           v-else
           :items="backlog.items"
@@ -36,6 +46,7 @@
           @add="addToBacklog"
           @delete="(item) => (pendingDelete = item)"
           @schedule="moveToDay"
+          @update-description="updateDescription"
         />
       </div>
     </div>
@@ -63,6 +74,7 @@ import {
   loadLocalBacklog, loadBacklog, saveBacklog, newBacklogItem,
   dayItemFromBacklog, addItemToLists, appendItemToDay,
 } from '../backlog.js';
+import { setDescription } from '../taskMeta.js';
 
 const VIEW_STORAGE_KEY = 'board:view';
 const VIEWS = [
@@ -93,7 +105,26 @@ export default {
       localStorage.setItem(VIEW_STORAGE_KEY, view);
     },
     shiftDay(direction) {
+      this.notice = '';
       this.currentDate = addDays(this.currentDate, direction);
+    },
+    /** Called by the dayLists mixin after it saved the backlog (a task moved there, T-012). */
+    onBacklogChanged(saved) {
+      this.backlog = saved;
+    },
+    async moveCardToBacklog(itemId) {
+      this.error = '';
+      this.notice = '';
+      const moved = await this.moveItemToBacklog(itemId);
+      if (moved) this.notice = `Moved '${moved.textString}' to the backlog.`;
+    },
+    updateDescription(item, text) {
+      this.commitBacklog(this.backlog.items.map((i) => {
+        if (i.id !== item.id) return i;
+        const next = { ...i };
+        setDescription(next, text);
+        return next;
+      }));
     },
     /** Show `items` now and save them (local + backend). */
     commitBacklog(items) {
@@ -155,4 +186,23 @@ export default {
 
 <style scoped>
 .board-heading { flex: 1; }
+.board-day {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.board-day > .kanban { flex: 1 1 0; height: auto; min-height: 0; }
+.board-error,
+.board-notice {
+  margin: 0.5rem 0.75rem 0;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--accentColor);
+}
+.board-error { background: rgba(229, 57, 53, 0.2); border: 1px solid #e53935; }
+.board-notice { opacity: 0.85; }
 </style>

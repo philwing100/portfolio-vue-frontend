@@ -60,6 +60,9 @@
             listName="Daily List"
             v-model="dailyLists"
             :initialDate="currentDate"
+            v-bind="dayActionProps"
+            @move-to-backlog="moveItemToBacklog"
+            @roll-over="rollOverUnfinished"
           />
         </template>
 
@@ -76,6 +79,9 @@
             listName="Daily List"
             v-model="dailyLists"
             :initialDate="currentDate"
+            v-bind="dayActionProps"
+            @move-to-backlog="moveItemToBacklog"
+            @roll-over="rollOverUnfinished"
           />
         </template>
       </div>
@@ -154,6 +160,15 @@ export default {
     };
   },
   computed: {
+    // T-012: "Backlog" in the item editor, "Move to today" on past days (dayLists mixin)
+    dayActionProps() {
+      return {
+        backlogEnabled: true,
+        pastDay: this.currentDate < getTodayDate(),
+        dayActionBusy: this.dayActionBusy,
+        dayActionError: this.dayActionError,
+      };
+    },
     rangeDates() {
       if (this.calendarView === 'week') return weekDates(this.currentDate);
       if (this.calendarView === 'month') return monthGridDates(this.currentDate);

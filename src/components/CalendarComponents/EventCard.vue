@@ -31,6 +31,18 @@
           />
         </div>
       </div>
+      <label class="event-description">
+        <span class="time-label">Description</span>
+        <textarea
+          v-model="localEvent.description"
+          class="event-description-input"
+          rows="2"
+          maxlength="4000"
+          placeholder="Notes, links, steps…"
+          data-testid="event-description"
+        ></textarea>
+      </label>
+      <div v-if="localEvent.attempts" class="event-meta" data-testid="event-attempts">Missed {{ localEvent.attempts }}×</div>
     </div>
     <div class="event-card-footer">
       <Button class="more-btn" @click="toggleDrawer" aria-label="List settings">
@@ -203,6 +215,30 @@ export default {
 }
 
 
+
+.event-description {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.event-description-input {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 0.4rem 0.5rem;
+  border-radius: 0.25rem;
+  border: 1px solid var(--secondaryColor);
+  background: var(--secondaryColor);
+  color: var(--accentColor);
+  font: inherit;
+  font-size: 0.9rem;
+}
+.event-description-input:focus { outline: none; border-color: var(--accentColor); }
+.event-meta {
+  font-size: 0.8rem;
+  color: var(--accentColor);
+  opacity: 0.75;
+}
 
 .event-card-footer {
   display: flex;

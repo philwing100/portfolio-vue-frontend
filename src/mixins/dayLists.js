@@ -7,6 +7,8 @@
 //   loaded, so a default/empty list created while loading can't overwrite it (T-007)
 // - recurring-task instances are added once the day has loaded (T-006)
 // - items get stable ids, and a host with `exportSync` is told about each backend save (T-010)
+// - items get `createdAt` (T-012); recurring-rule stats follow the day's instances; unfinished
+//   tasks can be moved to the backlog or rolled over from a past day to today
 //
 // The host component provides nothing extra; it gets `dailyLists`, `currentDate` and
 // `dayLoad` (a promise for the current day's load) plus the methods below.
@@ -14,8 +16,11 @@
 import { mapState } from 'vuex';
 import { getTodayDate } from '../date.js';
 import { getList, createList } from '../api.js';
-import { loadRules, loadLocal, applyRules, saveRules, recordCreated } from '../recurring.js';
+import { loadRules, loadLocal, applyRules, saveRules, recordCreated, reconcileOutcomes } from '../recurring.js';
 import { ensureItemIds } from '../itemIds.js';
+import { ensureCreatedAt, leaveDay } from '../taskMeta.js';
+// (backlog.js imports this module too; the cycle is fine: only functions are used, at call time)
+import { loadBacklog, saveBacklog, backlogItemFromDayItem, appendItemsToDay } from '../backlog.js';
 
 export const DASHBOARD_LIST_STORAGE_PREFIX = 'dashboard-list-object:';
 const BACKEND_SAVE_DELAY_MS = 1500;
@@ -75,6 +80,9 @@ export default {
       backendLoaded: {},  // date -> true once refreshFromBackend finished for it
       heldSaves: {},      // date -> list object waiting for the backend load
       recurringSynced: false, // recurring-task rules fetched from the backend this visit (T-006)
+      recurringStatsKey: null, // what the recurring stats were last reconciled for (T-012)
+      dayActionBusy: false,    // a move to the backlog / roll-over is running (T-012)
+      dayActionError: '',
     };
   },
   computed: {
@@ -88,10 +96,12 @@ export default {
         if (this.currentDate) {
           this.persistDateState(this.currentDate);
         }
+        this.syncRecurringStats();
       },
     },
     async currentDate(newDate, oldDate) {
       if (oldDate && newDate !== oldDate) {
+        this.dayActionError = '';
         await this.persistDateState(oldDate);
         this.clearDashboardState();
       }
@@ -212,6 +222,9 @@ export default {
           return;
         }
 
+        // Saving anyway: older items get `createdAt` now (T-012). The items are the ones in
+        // dailyLists, so the watcher sees the change; its persist then finds nothing new.
+        ensureCreatedAt(normalized);
         const listObject = this.buildListObject(date, normalized);
 
         localStorage.setItem(this.getStorageKey(date), JSON.stringify(listObject));
@@ -328,9 +341,119 @@ export default {
         const { lists, created } = applyRules(this.dailyLists, date, state);
         if (!created.length) return;
         this.dailyLists = lists; // persisted (localStorage + backend) by the dailyLists watcher
-        await saveRules(recordCreated(state, created, date), this.isAuthenticated);
+        // the local copy is current (loadRules saved it) and may have new stats since
+        await saveRules(recordCreated(loadLocal(), created, date), this.isAuthenticated);
       } catch (error) {
         console.warn('Failed to apply recurring tasks:', error);
+      } finally {
+        this.syncRecurringStats();
+      }
+    },
+    // T-012: keep the recurring rules' completed/missed counts in line with the day's instances.
+    // Waits until the rules were synced with the backend this visit and the day's backend data
+    // has loaded, so a stale local copy never overwrites newer rules or counts a wrong outcome.
+    syncRecurringStats() {
+      try {
+        if (!this.recurringSynced || !this.currentDate) return;
+        if (this.isAuthenticated && !this.backendLoaded[this.currentDate]) return;
+        const today = getTodayDate();
+        const instances = [];
+        (this.dailyLists || []).forEach((list) => (list && list.items ? list.items : []).forEach((item) => {
+          if (item && item.recurringTaskId) instances.push([item.recurringTaskId, item.recurringDate, !!item.complete]);
+        }));
+        const key = JSON.stringify([this.currentDate, today, instances]);
+        if (key === this.recurringStatsKey) return;
+        this.recurringStatsKey = key;
+        if (!instances.length) return;
+        const { state, changed } = reconcileOutcomes(this.dailyLists, loadLocal(), today);
+        if (changed) saveRules(state, this.isAuthenticated);
+      } catch (error) {
+        console.warn('Failed to update recurring task stats:', error);
+      }
+    },
+    /** Find an item of the current day by its itemId: { listIndex, itemIndex, item } or null. */
+    findDayItem(itemId) {
+      for (let listIndex = 0; listIndex < this.dailyLists.length; listIndex += 1) {
+        const items = (this.dailyLists[listIndex] && this.dailyLists[listIndex].items) || [];
+        const itemIndex = items.findIndex((i) => i && i.itemId === itemId);
+        if (itemIndex !== -1) return { listIndex, itemIndex, item: items[itemIndex] };
+      }
+      return null;
+    },
+    removeDayItems(itemIds) {
+      const ids = new Set(itemIds);
+      this.dailyLists = this.dailyLists.map((list) => ({
+        ...list,
+        items: (list.items || []).filter((i) => !(i && ids.has(i.itemId))),
+      }));
+    },
+    /**
+     * T-012: move one of the current day's tasks to the backlog, keeping its id, description,
+     * attempts and history (an unfinished task on a past day counts one attempt).
+     * @returns {Promise<object|null>} the backlog item, or null if nothing was moved
+     */
+    async moveItemToBacklog(itemId) {
+      if (this.dayActionBusy) return null;
+      const found = this.findDayItem(itemId);
+      if (!found || !String(found.item.textString || '').trim()) return null;
+      this.dayActionBusy = true;
+      this.dayActionError = '';
+      try {
+        await this.dayLoad;
+        const backlogItem = backlogItemFromDayItem(found.item, this.currentDate, getTodayDate());
+        // load first (backend when logged in) so the save can't drop backlog tasks added elsewhere
+        const backlog = await loadBacklog(this.isAuthenticated);
+        const items = [...backlog.items.filter((i) => i.id !== backlogItem.id), backlogItem];
+        const saved = await saveBacklog({ ...backlog, items }, this.isAuthenticated);
+        this.removeDayItems([itemId]);
+        if (typeof this.onBacklogChanged === 'function') this.onBacklogChanged(saved);
+        return backlogItem;
+      } catch (error) {
+        console.warn('Failed to move a task to the backlog:', error);
+        this.dayActionError = "Couldn't move the task to the backlog. It's still on this day.";
+        return null;
+      } finally {
+        this.dayActionBusy = false;
+      }
+    },
+    /** The current day's unfinished tasks that "Move to today" would take (not recurring instances). */
+    unfinishedDayItems() {
+      const out = [];
+      (this.dailyLists || []).forEach((list) => (list && list.items ? list.items : []).forEach((item) => {
+        if (item && !item.complete && !item.recurringTaskId && String(item.textString || '').trim()) {
+          out.push({ item, list });
+        }
+      }));
+      return out;
+    },
+    /**
+     * T-012: move the unfinished tasks of a past day to today (same list titles). Each counts one
+     * attempt. Today is loaded and saved first; if that fails nothing changes.
+     * @returns {Promise<number>} how many tasks were moved
+     */
+    async rollOverUnfinished() {
+      const today = getTodayDate();
+      if (this.dayActionBusy || !this.currentDate || this.currentDate >= today) return 0;
+      this.dayActionBusy = true;
+      this.dayActionError = '';
+      try {
+        await this.dayLoad;
+        const fromDate = this.currentDate;
+        const picked = this.unfinishedDayItems();
+        if (!picked.length) return 0;
+        const entries = picked.map(({ item, list }) => ({
+          item: { ...leaveDay(item, fromDate, today), scheduledDate: today },
+          into: { title: list.title, color: list.color },
+        }));
+        await appendItemsToDay(today, entries, this.isAuthenticated);
+        if (this.currentDate === fromDate) this.removeDayItems(picked.map(({ item }) => item.itemId));
+        return picked.length;
+      } catch (error) {
+        console.warn('Failed to roll over unfinished tasks:', error);
+        this.dayActionError = "Couldn't move the tasks to today (today couldn't be loaded or saved). Nothing was changed.";
+        return 0;
+      } finally {
+        this.dayActionBusy = false;
       }
     },
   },

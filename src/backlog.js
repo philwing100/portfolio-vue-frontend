@@ -1,7 +1,11 @@
 // Backlog (T-011): tasks that aren't on any day yet.
 //
-// Item shape (T-012 will add description, attempts, ...):
-//   { id, textString, createdAt }
+// Item shape:
+//   { id, textString, createdAt,
+//     updatedAt?, description?, attempts?, history?, source? }   (T-012, see taskMeta.js)
+// `id` becomes the day item's `itemId` when the task is put on a day, and a day item moved back
+// to the backlog keeps its `itemId` as `id`, so a task keeps one id (and its description,
+// attempts and history) wherever it goes.
 //
 // Storage: like the recurring rules, one hidden "list object" saved through the existing lists
 // API (parent_page 'backlog', fixed date), so no database migration is needed and it syncs per
@@ -11,6 +15,7 @@
 import { getList, createList } from './api.js';
 import { getTodayDate } from './date.js';
 import { readStoredDay, normalizeLists, buildListObject, dayStorageKey } from './mixins/dayLists.js';
+import { carriedMeta, leaveDay } from './taskMeta.js';
 
 export const BACKLOG_PARENT_PAGE = 'backlog';
 export const BACKLOG_DATE = '2000-01-01';
@@ -28,7 +33,23 @@ function newId() {
 }
 
 export function newBacklogItem(text) {
-  return { id: newId(), textString: String(text || '').trim(), createdAt: new Date().toISOString() };
+  const now = new Date().toISOString();
+  return { id: newId(), textString: String(text || '').trim(), createdAt: now, updatedAt: now, source: 'backlog' };
+}
+
+/**
+ * The backlog item made from a day's item that is taken off `fromDate` (T-012): keeps its id,
+ * description, attempts and history; an unfinished task on a past day counts one attempt.
+ */
+export function backlogItemFromDayItem(dayItem, fromDate, today = getTodayDate()) {
+  const left = leaveDay(dayItem, fromDate, today);
+  return {
+    id: dayItem.itemId || newId(),
+    textString: String(dayItem.textString || '').trim(),
+    createdAt: dayItem.createdAt || left.updatedAt,
+    ...carriedMeta(left),
+    updatedAt: left.updatedAt,
+  };
 }
 
 function normalize(raw) {
@@ -148,18 +169,35 @@ export function dayItemFromBacklog(backlogItem, date, now = new Date()) {
     dueDateCheckbox: false,
     dueDate: null,
     complete: false,
+    ...carriedMeta(backlogItem),
+    source: backlogItem.source || 'backlog',
+    itemId: backlogItem.id, // the task keeps its id (T-012)
     backlogId: backlogItem.id,
+    updatedAt: now.toISOString(),
   };
 }
 
 /**
- * `lists` with `item` added to the first list (a list is created if there is none). A lone
- * empty placeholder row the list UI adds is replaced rather than kept.
+ * `lists` with `item` added to the first list (a list is created if there is none), or to the
+ * list titled `into.title` (created with `into.color` if missing). A lone empty placeholder row
+ * the list UI adds is replaced rather than kept. An item with the same itemId is replaced.
  */
-export function addItemToLists(lists, item) {
-  const next = normalizeLists(lists).map((l) => ({ ...l, items: [...l.items] }));
-  if (!next.length) next.push({ title: DEFAULT_LIST_TITLE, items: [], visible: true, color: '#2196f3' });
-  const target = next.find((l) => l.visible !== false) || next[0];
+export function addItemToLists(lists, item, into = null) {
+  const next = normalizeLists(lists).map((l) => ({
+    ...l,
+    items: l.items.filter((i) => !(item.itemId && i && i.itemId === item.itemId)),
+  }));
+  let target;
+  if (into && into.title) {
+    target = next.find((l) => l.title === into.title);
+    if (!target) {
+      target = { title: into.title, items: [], visible: true, color: into.color || '#2196f3' };
+      next.push(target);
+    }
+  } else {
+    if (!next.length) next.push({ title: DEFAULT_LIST_TITLE, items: [], visible: true, color: '#2196f3' });
+    target = next.find((l) => l.visible !== false) || next[0];
+  }
   if (target.items.length === 1 && !String(target.items[0]?.textString || '').trim()) target.items = [];
   target.items.push({ ...item, color: item.color || target.color });
   return next;
@@ -172,6 +210,11 @@ export function addItemToLists(lists, item) {
  * changed.
  */
 export async function appendItemToDay(date, item, isAuthenticated) {
+  return appendItemsToDay(date, [{ item }], isAuthenticated);
+}
+
+/** Like appendItemToDay for several `{ item, into }` entries (see addItemToLists) in one save. */
+export async function appendItemsToDay(date, entries, isAuthenticated) {
   const stored = readStoredDay(date);
   let base = stored ? stored.lists : [];
   if (isAuthenticated) {
@@ -179,7 +222,8 @@ export async function appendItemToDay(date, item, isAuthenticated) {
     const data = response && response.data;
     if (data && Array.isArray(data.lists)) base = data.lists;
   }
-  const listObject = buildListObject(date, addItemToLists(base, item));
+  const lists = entries.reduce((acc, { item, into }) => addItemToLists(acc, item, into), base);
+  const listObject = buildListObject(date, lists);
   if (isAuthenticated) await createList(listObject); // backend first: a local-only change would be
   //                                                    replaced by the backend copy on next load
   localStorage.setItem(dayStorageKey(date), JSON.stringify(listObject));
