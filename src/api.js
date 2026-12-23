@@ -179,20 +179,18 @@ export async function saveStudyData(/* data */) {
 
 // ──────────────────────────────────────────────────────────────────────────
 
-export async function updateStreak() {
-  validateToken();
+// Habit streaks (T-036). Rows come back snake_case; map them with fromApi() in src/streaks.js.
 
-  try {
-    const response = await axios.post(
-      '/streaks/',
-      {
-        action: 'updateStreak',
-        params: {},
-      }
-    );
-    return response.data;
-  } catch (error) {
-    console.warn('Error updating streak:', error, ...arguments);
-    throw error;
-  }
+// Create (no `id`: the server picks it and returns the row) or edit (the user's own `id`) a habit.
+export async function updateStreak(updatedHabit) {
+  return axiosPost('/streaks/', 'updateStreak', { updatedHabit });
+}
+
+// Check in today. `{ success: false }` means it was already counted today; `data` is the row.
+export async function incrementStreak(id) {
+  return axiosPost('/streaks/', 'incrementStreak', { id });
+}
+
+export async function deleteStreak(habitId) {
+  return axiosPost('/streaks/', 'deleteStreak', { habitId });
 }
