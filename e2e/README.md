@@ -23,3 +23,9 @@ Google Calendar import (T-009): `e2e/support/mock-gcal-import.js` exports a `tes
 builders. It also answers `https://calendar.google.com/**` locally so clicking an event never leaves the machine.
 Tests that move time use `page.clock.install({ time })` + `runFor`, not `setFixedTime` (lodash debounce
 never fires under a frozen `Date.now`).
+
+Streaks (T-036): `e2e/habits.spec.js`. The fake `/streaks` is stateful and returns snake_case rows like the real
+backend: seed with `mockApi.setStreaks(rows)`, pin its date with `mockApi.streaksToday`, fail one action with
+`mockApi.streakFailures.<action> = 500`, inspect parsed request data with `mockApi.streakCalls(action)`.
+Use `page.clock.install({ time })` there, not `setFixedTime`: with a frozen `Date.now` Vue 3 drops a click that bubbles
+from a child's own click handler to a parent handler (the add tile around `AddButton`).

@@ -2,10 +2,11 @@
 <template class="all">
     <GenericModal :isOpen="isOpen" @close="$emit('close')">
         <template v-slot:header>
-            Create Habit
+            <span data-testid="habit-modal-title">{{ isEditing ? 'Edit habit' : 'Create habit' }}</span>
         </template>
 
         <template v-slot:body>
+            <p v-if="error" class="habit-modal-error" role="alert" data-testid="habit-modal-error">{{ error }}</p>
             <TextField v-model="editableHabit.title" label="Title" />
             <TextField v-model="editableHabit.notes" label="Notes" />
             <label class="section-label">Complete every day or only some days?</label>
@@ -40,13 +41,15 @@
         </template>
 
         <template v-slot:footer>
-            <button @click="saveHabit">Save Habit</button>
-            <button @click="$emit('close')">Cancel</button>
-            <div style="float:right;">
-                <button v-if="!showDeleteConfirm" @click="showDeleteConfirm = true">Delete?</button>
+            <button type="button" data-testid="habit-save" :disabled="!canSave" @click="saveHabit">Save Habit</button>
+            <button type="button" data-testid="habit-cancel" @click="$emit('close')">Cancel</button>
+            <div v-if="isEditing" style="float:right;">
+                <button v-if="!showDeleteConfirm" type="button" data-testid="habit-delete" :disabled="saving"
+                    @click="showDeleteConfirm = true">Delete?</button>
                 <div v-else>
-                    <button class="confirm-btn yes" @click="deleteHabit">Yes</button>
-                    <button class="confirm-btn no" @click="showDeleteConfirm = false">No</button>
+                    <button type="button" class="confirm-btn yes" data-testid="habit-delete-yes" :disabled="saving"
+                        @click="deleteHabit">Yes</button>
+                    <button type="button" class="confirm-btn no" @click="showDeleteConfirm = false">No</button>
                 </div>
             </div>
         </template>
@@ -78,7 +81,11 @@ export default {
     props: {
         isOpen: Boolean,
         habit: Object,
+        // Set by the parent while a save/delete request runs, and when it failed (T-036).
+        saving: { type: Boolean, default: false },
+        error: { type: String, default: '' },
     },
+    emits: ['update', 'delete', 'close'],
     data() {
         return {
             editableHabit: {}, // local copy of habit
@@ -89,7 +96,10 @@ export default {
     watch: {
         habit: {
             handler(newVal) {
-                this.editableHabit = JSON.parse(JSON.stringify(newVal));
+                const copy = JSON.parse(JSON.stringify(newVal || {}));
+                copy.daily = copy.days === 0b1111111;
+                this.editableHabit = copy;
+                this.showDeleteConfirm = false;
             },
             immediate: true,
             deep: true,
@@ -101,15 +111,26 @@ export default {
         }
     },
 
+    computed: {
+        isEditing() {
+            return this.habit?.id != null;
+        },
+        canSave() {
+            return !this.saving && String(this.editableHabit.title || '').trim() !== '';
+        },
+    },
+
     methods: {
+        // The parent saves and closes the modal when the save worked (it stays open with `error` if not).
         saveHabit() {
-            this.$emit("update", this.editableHabit); // emit updated habit to parent
-            this.$emit("close");
+            if (!this.canSave) return;
+            const habit = { ...this.editableHabit, title: this.editableHabit.title.trim() };
+            delete habit.daily; // modal-only toggle
+            this.$emit("update", habit);
         },
         deleteHabit() {
-            this.showDeleteConfirm = false,
-                this.$emit("delete", this.editableHabit.id);
-            this.$emit("close");
+            this.showDeleteConfirm = false;
+            this.$emit("delete", this.editableHabit.id);
         },
     }
 };
@@ -152,5 +173,19 @@ export default {
 .disabled-days {
     opacity: 0.5;
     pointer-events: none;
+}
+
+.habit-modal-error {
+    margin: 0 0 0.75rem;
+    padding: 0.4rem 0.6rem;
+    border-radius: 0.4rem;
+    background: rgba(229, 57, 53, 0.2);
+    border: 1px solid #e53935;
+    font-size: 0.85rem;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: default;
 }
 </style>

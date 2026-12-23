@@ -53,6 +53,7 @@ src/
   axios.js         # Axios instance with JWT interceptor
   date.js          # Date utility helpers (UTC-safe)
   recurring.js     # Recurring-task rules: matching, instances, storage (T-006)
+  streaks.js       # Habit streaks: API row mapping, streak rules, logged-out storage (T-036)
   googleCalendar.js # Google Calendar connection client (status/connect/disconnect/settings)
   main.js          # App entry point (imports views/cssViews/globals.css, starts token refresh timer)
 e2e/               # Playwright UI tests (see e2e/README.md)
@@ -111,8 +112,7 @@ Token is persisted in `localStorage('token')` and injected by axios interceptor 
 **`src/api.js` key functions:**
 - `createList(listData)` — POST `/lists/`
 - `getList(identifier)` — POST `/lists/` (filter by `parent_page` + `date`)
-- `getStreaks()` — POST `/streaks/`
-- `updateStreak()` — POST `/streaks/`
+- `getStreaks()` / `updateStreak(habit)` / `incrementStreak(id)` / `deleteStreak(id)` — POST `/streaks/` (rows are snake_case; map with `fromApi` in `src/streaks.js`)
 - `axiosGet(url, params)` / `axiosPost(url, action, data)` — generic wrappers
 
 List payload shape: `{ parent_page, date, lists: [{ title, visible, color, items: [...] }] }`
@@ -174,6 +174,7 @@ Edited via the Settings page with `vue-color` color pickers.
 | `recurring-tasks` | `{ rules, ledger, updatedAt }` local copy of recurring-task rules |
 | `pomodoro_show_pip` | Pomodoro picture-in-picture preference |
 | `study-data` | `{ folders, sets }` — all flashcard data |
+| `streaks` | `{ habits, updatedAt }` — logged-out habits (`src/streaks.js`); demo habits show only when nothing is stored |
 
 ---
 
@@ -241,7 +242,17 @@ Daily and weekly habit tracker with streak counting.
 - `AddButton.vue` — Floating button to open create modal
 - `DaysOfTheWeek.vue` — Day selector for weekly habits
 
-**Data flow:** Loads from `getStreaks()` on mount. Updates sent via `updateStreak()`.
+**Data flow (T-036):** `src/streaks.js` maps the API's snake_case rows (`streak_id`, `current_streak`, `highest_streak`,
+`last_updated`; camelCase as a fallback) to the habit shape `{ id, title, notes, goal, tag, currentStreak, highestStreak,
+days, lastUpdated, color }`. `days` is a weekday bitmask (Mon = 1 … Sun = 64).
+- Logged in: load with `getStreaks()` (the backend resets broken streaks). A failed load shows an error with **Retry**,
+  never the demo habits. Create sends no id and uses the row the server returns; edit/delete use the server id.
+- Check-in: `Habit.vue` emits `check-in` (it never mutates its prop); `Habits.vue` applies it optimistically, awaits
+  `incrementStreak` and rolls back with a visible error if the request fails (silently on `success: false`, already done today).
+- Saves/deletes are awaited; on failure the modal stays open with an error. `HabitModal` says "Create habit"/"Edit habit"
+  and Save is disabled while the title is empty.
+- Logged out: habits live in `localStorage('streaks')` with the same reset rule applied locally (`isStreakBroken`).
+- Known limitation: the backend counts a check-in on its own (UTC) date, so in the evening west of UTC it lands on the next UTC day.
 
 ---
 
@@ -381,6 +392,6 @@ Quick-reference for every reusable component — props, emits, and usage snippet
 - The dev server is reused on :8080 or started; set `E2E_PORT` to use another port (required in git worktrees so they don't test another checkout's server).
 - Time: use `page.clock.install({ time })` when the code under test debounces with lodash (`setFixedTime` freezes `Date.now`, so `debounce` never fires); `setFixedTime` is fine otherwise.
 - Every fix/feature comes with tests; run the full suite before committing. Details: `e2e/README.md`.
-- `npm run lint` runs ESLint directly (the Vue CLI lint plugin isn't installed). It reports 27 pre-existing errors (single-word component names, `_`-prefixed keys, prop mutation in `Habit.vue`, unused components, a parse error in `LifeCalendar.vue`); none are from recent work.
+- `npm run lint` runs ESLint directly (the Vue CLI lint plugin isn't installed). It reports 20 pre-existing errors (single-word component names, `_`-prefixed keys, unused components in `EventCard.vue`, a parse error in `LifeCalendar.vue`); none are from recent work (T-036 removed the 7 in `Habit.vue`/`Habits.vue`).
 - `npm audit` lists dev-only findings in the Vue CLI dev server and `glob`. The production dependencies (`npm audit --omit=dev`) are clean. `overrides` in `package.json` pin patched versions of some build-tool dependencies. `/Stats` is taller than the viewport (known).
 

@@ -9,17 +9,29 @@
     <div class="top-row">
       Streaks
     </div>
-    <div class="habit-grid">
-      <Habit v-for="habit in habits" :key="habit.id" :habit="habit" @update="updateHabit" @edit="openHabitModal" />
+
+    <p v-if="error" class="habits-error" role="alert" data-testid="habits-error">{{ error }}</p>
+
+    <div v-if="loadFailed" class="habits-load-error" data-testid="habits-load-error">
+      <p>Couldn't load your habits.</p>
+      <button type="button" class="habits-button" data-testid="habits-retry" :disabled="loading" @click="fetchStreaks">
+        Retry
+      </button>
+    </div>
+
+    <div v-else-if="loading" class="habits-loading" role="status" data-testid="habits-loading">Loading habits…</div>
+
+    <div v-else class="habit-grid">
+      <Habit v-for="habit in habits" :key="habit.id" :habit="habit" @check-in="checkIn" @edit="openHabitModal" />
 
       <!-- Add button as a tile -->
-      <div class="add-card" @click="createNewHabit">
+      <div class="add-card" data-testid="habit-add" @click="createNewHabit">
         <AddButton />
       </div>
     </div>
 
-    <HabitModal :isOpen="showHabitModal" :habit="selectedHabit" @update="updateHabit" @delete="deleteHabit"
-      @close="showHabitModal = false" />
+    <HabitModal :isOpen="showHabitModal" :habit="selectedHabit" :saving="saving" :error="modalError"
+      @update="saveHabit" @delete="deleteHabit" @close="closeHabitModal" />
   </div>
 </template>
 
@@ -27,115 +39,118 @@
 <script>
 import Habit from "@/components/HabitComponents/Habit.vue";
 import AddButton from "@/components/HabitComponents/AddButton.vue";
-import TestButton from "@/components/GeneralComponents/TestButton.vue";
-import GenericModal from "@/components/GeneralComponents/GenericModal.vue";
 import HabitModal from "@/components/HabitComponents/HabitModal.vue";
-import { axiosPost, getStreaks } from '../api.js';
-import { getTodayDate, normalizeDate } from "@/date";
+import { getStreaks, updateStreak, incrementStreak, deleteStreak } from '../api.js';
+import {
+  ALL_DAYS, fromApi, toApi, canCheckIn, checkedIn, withResets, demoHabits,
+  loadLocalHabits, saveLocalHabits, nextLocalId,
+} from "@/streaks";
 
+// T-036. Logged in: habits come from /streaks (the server picks ids, checks ownership and resets
+// broken streaks); every change is awaited and rolled back with a visible error if it fails.
+// Logged out: habits live in localStorage('streaks'); the demo habits show only when nothing is stored.
 export default {
   name: "HabitsPage",
   components: {
     Habit,
     AddButton,
-    TestButton,
-    GenericModal,
     HabitModal,
   },
   data() {
     return {
-      showGenericModal: false,
+      habits: [],
+      loading: true,
+      loadFailed: false,
+      error: "",
       showHabitModal: false,
       selectedHabit: null,
-      defaultHabits: [
-        {
-          id: 1,
-          title: "Exercise",
-          notes: "",
-          goal: 5,
-          tag: "daily",
-          currentStreak: 4,
-          highestStreak: 5,
-          days: 0b1111111, // All days selected
-          lastUpdated: "2025-06-01",
-          color: "#FF0000",
-        },
-        {
-          id: 2,
-          title: "Competetive Coding",
-          notes: "",
-          goal: 5,
-          tag: "daily",
-          currentStreak: 1,
-          highestStreak: 5,
-          days: 0b1111101, //Tuesday disabled
-          lastUpdated: "2025-06-01",
-          color: "#00BFFF",
-        },
-        {
-          id: 3,
-          title: "Daily Reading",
-          notes: "",
-          goal: 7,
-          tag: "daily",
-          currentStreak: 4,
-          highestStreak: 4,
-          days: 0b1111111,
-          lastUpdated: "2025-06-01",
-          color: "#7CFC00",
-        },
-      ],
-      habits: [],
+      saving: false,
+      modalError: "",
     };
+  },
+  computed: {
+    loggedIn() {
+      return !!this.$store.state.isAuthenticated;
+    },
   },
   async created() {
     await this.fetchStreaks();
   },
   methods: {
-    openHabitModal(habit) {
-      this.selectedHabit = habit;
-      this.showHabitModal = true;
-    },
-    loadHabitFromGet(habit) {//expects habit from api
-      let newHabit = {
-        id: habit.streakID,
-        title: habit.title,
-        notes: habit.notes,
-        goal: habit.goal,
-        tag: habit.tag,
-        currentStreak: habit.currentStreak,
-        highestStreak: habit.highestStreak,
-        days: habit.days,
-        lastUpdated: normalizeDate(habit.lastUpdated),
-        color: habit.color,
-      };
-      return newHabit;
-    },
-    updateHabit(updatedHabit) {
-      if (updatedHabit.id != null) {
-        // Existing habit — update
-        const index = this.habits.findIndex((h) => h.id === updatedHabit.id);
-        if (index !== -1) {
-          this.habits[index] = { ...updatedHabit };
+    async fetchStreaks() {
+      this.loading = true;
+      this.loadFailed = false;
+      this.error = "";
+      try {
+        await this.$store.dispatch('checkAuth');
+      } catch {
+        // checkAuth keeps the stored user when offline; decide below from the store
+      }
+      if (this.loggedIn) {
+        try {
+          const response = await getStreaks();
+          const rows = Array.isArray(response?.data) ? response.data : [];
+          this.habits = rows.map(fromApi);
+        } catch (err) {
+          console.warn("Error fetching streaks:", err?.message || err);
+          this.habits = [];
+          this.loadFailed = true; // never show demo habits to a logged-in user
         }
       } else {
-        // New habit — assign ID and add
-        const maxId = this.habits.length
-          ? Math.max(...this.habits.map((h) => h.id))
-          : 0;
-        updatedHabit.id = maxId + 1;
-        this.habits.push({ ...updatedHabit });
+        const stored = loadLocalHabits();
+        this.habits = stored ? withResets(stored) : demoHabits();
       }
-      console.log('post test: ' + axiosPost('/streaks/', 'updateStreak', { updatedHabit }));
-
-      this.showHabitModal = false;
+      this.loading = false;
     },
-    openGenericModal() {
-      console.log("Opening Generic Modal...");
-      this.showGenericModal = true;
+
+    persistLocal() {
+      if (!this.loggedIn) saveLocalHabits(this.habits);
+    },
+
+    replaceHabit(habit) {
+      const index = this.habits.findIndex((h) => h.id === habit.id);
+      if (index !== -1) this.habits.splice(index, 1, habit);
+    },
+
+    async checkIn(habit) {
+      const current = this.habits.find((h) => h.id === habit.id);
+      if (!current || !canCheckIn(current)) return;
+      const previous = { ...current };
+      this.error = "";
+      this.replaceHabit(checkedIn(current)); // optimistic
+
+      if (!this.loggedIn) {
+        this.persistLocal();
+        return;
+      }
+      try {
+        const result = await incrementStreak(current.id);
+        if (result?.success) {
+          if (result.data) this.replaceHabit(fromApi(result.data));
+        } else if (result?.data) {
+          this.replaceHabit(fromApi(result.data)); // already counted today: show the server's values
+        } else {
+          this.replaceHabit(previous);
+        }
+      } catch (err) {
+        console.warn("Error saving check-in:", err?.message || err);
+        this.replaceHabit(previous);
+        this.error = `Couldn't save your check-in for "${previous.title}". Please try again.`;
+      }
+    },
+
+    openHabitModal(habit) {
+      this.selectedHabit = { ...habit };
+      this.modalError = "";
+      this.showHabitModal = true;
+    },
+    closeHabitModal() {
+      if (this.saving) return;
+      this.showHabitModal = false;
+      this.modalError = "";
     },
     createNewHabit() {
-      this.selectedHabit = {
+      this.openHabitModal({
         id: null,
         title: "",
         notes: "",
@@ -143,42 +158,68 @@ export default {
         tag: "",
         currentStreak: 0,
         highestStreak: 0,
-        days: 0b1111111,
-        lastUpdated: normalizeDate(new Date(Date.now() - 24 * 60 * 60 * 1000)),
+        days: ALL_DAYS,
+        lastUpdated: null,
         color: "#00BFFF",
-      };
-      this.showHabitModal = true;
+      });
     },
-    deleteHabit(habitId) {
-      const index = this.habits.findIndex(h => h.id === habitId);
-      if (index !== -1) {
-        this.habits.splice(index, 1);
-      }
-      this.showHabitModal = false;
-      axiosPost('/streaks/', 'deleteStreak', { habitId });
-    },
-    async fetchStreaks() {
-      try {
-        await this.$store.dispatch('checkAuth');
-        if (this.$store.state.isAuthenticated) {
-          const response = await getStreaks();
-          if (response?.message !== "No streaks found for this user") {
-            console.dir(response, { depth: null });
-            if (response.data) {
-              this.habits = [];
-              for (const habit of response.data) {
-                this.habits.push(this.loadHabitFromGet(habit));
-              }
-            }
-          }
+
+    async saveHabit(edited) {
+      this.modalError = "";
+      if (!this.loggedIn) {
+        if (edited.id == null) {
+          this.habits.push(fromApi({ ...edited, id: nextLocalId(this.habits) }));
         } else {
-          // Use default habits for unauthenticated users
-          this.habits = JSON.parse(JSON.stringify(this.defaultHabits));
+          const existing = this.habits.find((h) => h.id === edited.id) || {};
+          this.replaceHabit(fromApi({ ...existing, ...edited, currentStreak: existing.currentStreak, highestStreak: existing.highestStreak, lastUpdated: existing.lastUpdated }));
         }
+        this.persistLocal();
+        this.showHabitModal = false;
+        return;
+      }
+
+      this.saving = true;
+      try {
+        const result = await updateStreak(toApi(edited));
+        if (!result?.success || !result.data) throw new Error(result?.message || 'Save failed');
+        const saved = fromApi(result.data);
+        if (edited.id == null) this.habits.push(saved);
+        else this.replaceHabit(saved);
+        this.showHabitModal = false;
       } catch (err) {
-        console.error("Error fetching streaks:", err);
-        // Fallback to default habits on error
-        this.habits = JSON.parse(JSON.stringify(this.defaultHabits));
+        console.warn("Error saving habit:", err?.message || err);
+        this.modalError = err?.response?.status === 404
+          ? "This habit no longer exists. Reload the page."
+          : "Couldn't save the habit. Please try again.";
+      } finally {
+        this.saving = false;
+      }
+    },
+
+    async deleteHabit(habitId) {
+      this.modalError = "";
+      const remove = () => {
+        this.habits = this.habits.filter((h) => h.id !== habitId);
+        this.persistLocal();
+        this.showHabitModal = false;
+      };
+      if (!this.loggedIn) {
+        remove();
+        return;
+      }
+      this.saving = true;
+      try {
+        await deleteStreak(habitId);
+        remove();
+      } catch (err) {
+        if (err?.response?.status === 404) {
+          remove(); // already gone on the server
+        } else {
+          console.warn("Error deleting habit:", err?.message || err);
+          this.modalError = "Couldn't delete the habit. Please try again.";
+        }
+      } finally {
+        this.saving = false;
       }
     },
   },
@@ -235,5 +276,41 @@ export default {
   color: var(--accentColor);
   background-color: var(--primaryColor);
   font-size: 1.5rem;
+}
+.habits-error {
+  margin: 0 1rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.4rem;
+  background: rgba(229, 57, 53, 0.2);
+  border: 1px solid #e53935;
+  font-size: 0.85rem;
+}
+
+.habits-load-error,
+.habits-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 2rem 1rem;
+}
+
+.habits-button {
+  background-color: var(--secondaryColor);
+  color: var(--accentColor);
+  border: 1px solid var(--secondaryColor);
+  border-radius: 0.4rem;
+  padding: 0.4rem 0.8rem;
+  cursor: pointer;
+  font: inherit;
+}
+
+.habits-button:hover {
+  border-color: var(--accentColor);
+}
+
+.habits-button:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 </style>
