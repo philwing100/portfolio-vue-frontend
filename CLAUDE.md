@@ -119,6 +119,8 @@ List payload shape: `{ parent_page, date, lists: [{ title, visible, color, items
 
 Item fields: `textString, scheduledDate, scheduledTime, scheduledStartTime, scheduledEndTime, taskTimeEstimate, color, dueDateCheckbox, dueDate, complete`, plus `status` ('todo' | 'in-progress', kanban; `complete` wins) and `recurringTaskId`/`recurringDate` (instances of a recurring rule). `recurringTask`/`recurringFrequency` are legacy display fields.
 
+Task metadata (T-012, `src/taskMeta.js`, all optional so older items keep working): `itemId` (stable UUID from T-010; the task's id on days, in the backlog and on board cards), `description`, `createdAt` (older items get it on their next save, not on load), `updatedAt`, `completedAt` (set/cleared with `complete` via `setComplete`), `attempts` and `history` (`[{ date, outcome: 'completed'|'missed'|'moved' }]`, max 50), `source` (`manual`/`backlog`/`recurring`). A task moved off a past day unfinished counts one attempt (`leaveDay`); this happens only on a user action: **Move to today** (roll-over bar above a past day's list) or **Backlog** (item editor / board card). Moves keep id, description, attempts and history.
+
 `parent_page` values: `dashboard` (one list object per day) and `recurring-tasks` (date `2000-01-01`: the recurring rules + ledger).
 
 **`src/googleCalendar.js`** — `getGoogleStatus()`, `startGoogleConnect()` (navigates to the consent URL from `POST /google-calendar/connect`), `disconnectGoogle()`, `saveGoogleSettings(section, value)`, `listGoogleCalendars()`. Google tokens never reach the frontend. Sync features: T-009 (Google events shown in the calendar views) and T-010 (scheduled tasks pushed to a "Portfolio tasks" Google calendar) — in progress on branches `gcal/import` / `gcal/export`.
@@ -169,9 +171,9 @@ Edited via the Settings page with `vue-color` color pickers.
 | `dashboard-list-object:YYYY-MM-DD` | Cached task list per day |
 | `dashboard:calendarView` | Dashboard view: `day` / `week` / `month` |
 | `board:view` | Board page view: `board` / `backlog` |
-| `backlog` | `{ items: [{ id, textString, createdAt }], updatedAt }` — backlog tasks (`src/backlog.js`) |
+| `backlog` | `{ items: [{ id, textString, createdAt, description?, attempts?, history?, source? }], updatedAt }` — backlog tasks (`src/backlog.js`) |
 | `sidebar:desktop` | `{ open, width }` desktop sidebar state (migrates legacy `isSideBarExtended`) |
-| `recurring-tasks` | `{ rules, ledger, updatedAt }` local copy of recurring-task rules |
+| `recurring-tasks` | `{ rules, ledger, stats, updatedAt }` local copy of recurring-task rules (+ per-rule stats, T-012) |
 | `pomodoro_show_pip` | Pomodoro picture-in-picture preference |
 | `study-data` | `{ folders, sets }` — all flashcard data |
 
@@ -194,6 +196,8 @@ The primary productivity page. A view switch (`Day` / `Week` / `Month` / `Board`
 - `KanbanComponents/KanbanBoard.vue` (T-003) — To do / In progress / Done columns for the day's items (drag or arrow buttons); writes `status`/`complete`.
 - Pomodoro shows only in the day view.
 
+**Item editor (`ListElement.vue`):** start/end/estimate, a **Description** textarea, created/done/missed info, repeat, **Backlog** (T-012) and delete. Rows show ≡ when an item has a description and ↻N for missed attempts. On a past day a bar offers **Move to today** for its unfinished tasks (not recurring instances). The calendar `EventCard.vue` edits the description too.
+
 **Data flow:** For each date: paint from `localStorage('dashboard-list-object:<date>')`, then `getList({ parent_page: 'dashboard', date })`. Saves go to localStorage immediately and to the backend debounced. **Saves for a date are held until that date's backend load has finished** (`backendLoaded`/`heldSaves`, T-007) so a device without the day cached can't save its default list over real data. After the load, recurring-task instances due that day are added (`applyRecurringTasks`, T-006).
 
 **`ListElement.vue` model sync (T-008):** it keeps its own copy of the lists and ignores only the exact echo of its own last emit (`lastEmitted`). Don't reintroduce a one-shot "internal update" flag: it dropped real data arriving in the same tick and caused blank lists to be saved over days.
@@ -212,10 +216,12 @@ last edit and sends pending debounced backend saves; a day's load waits for an i
 
 Two views (switch top right, remembered in `board:view`):
 - **Board** — `KanbanBoard.vue` for one day (prev/next/date picker), same data and saving as the dashboard (`dayLists` mixin).
-- **Backlog** — `KanbanComponents/BacklogView.vue`: tasks not on any day. Add, delete (with confirm), or move onto
-  today / a day of the current week. Stored by `src/backlog.js` as list object `parent_page: 'backlog'`,
+- **Backlog** — `KanbanComponents/BacklogView.vue`: tasks not on any day. Add, delete (with confirm), edit a
+  description (**Notes** expands the row), or move onto today / a day of the current week. Stored by `src/backlog.js` as list object `parent_page: 'backlog'`,
   date `2000-01-01` (+ localStorage `backlog`, newer copy wins). Moving to a day that isn't open loads that day
   first (backend when logged in) so nothing is overwritten; on failure the task stays in the backlog.
+- Board cards are keyed by `itemId`, show the description (3 lines) and missed attempts (↻N), and have a
+  **Backlog** button (T-012, `moveItemToBacklog` in the `dayLists` mixin).
 
 ---
 
@@ -267,7 +273,7 @@ Theme colours, recurring tasks and the Google Calendar connection. The page scro
 
 **Key components:**
 - `ColorPicker.vue` — Wraps `vue-color` for primary, secondary, and accent color selection; `Button.vue` — Save/apply. Changes update CSS variables on `:root` and persist to `localStorage('siteColors')`.
-- `RecurringTasksSettings.vue` (T-006) — create/edit/pause/delete rules: every day, weekly on chosen days (`DaysOfTheWeek`), every N days, monthly on a day (29–31 → last day of short months). Logic in `src/recurring.js`; rules saved via the lists API (`parent_page: 'recurring-tasks'`) + localStorage. Instances are added when a day (today or later) is opened; a ledger prevents duplicates and resurrecting deleted instances. The item editor's "repeat?" menu creates a rule from an item.
+- `RecurringTasksSettings.vue` (T-006) — create/edit/pause/delete rules: every day, weekly on chosen days (`DaysOfTheWeek`), every N days, monthly on a day (29–31 → last day of short months). Logic in `src/recurring.js`; rules saved via the lists API (`parent_page: 'recurring-tasks'`) + localStorage. Instances are added when a day (today or later) is opened; a ledger prevents duplicates and resurrecting deleted instances. The item editor's "repeat?" menu creates a rule from an item. Each row shows the rule's stats (T-012): `state.stats[ruleId] = { completedCount, missedCount, lastCompletedDate, currentStreak, outcomes }`, kept in line with the instances by `syncRecurringStats` in the `dayLists` mixin (completed instance → completed; unfinished on a past day → missed when that day is opened; keyed by date so nothing is counted twice).
 - `GoogleCalendarSettings.vue` — Connect / Reconnect (revoked) / Disconnect Google Calendar; shows the result of the OAuth redirect (`?google=connected|error&reason=`); renders `GoogleCalendarImportSettings.vue` (T-009) and `GoogleCalendarExportSettings.vue` (T-010) when connected.
 
 ---
