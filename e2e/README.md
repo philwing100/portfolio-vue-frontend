@@ -23,3 +23,58 @@ Google Calendar import (T-009): `e2e/support/mock-gcal-import.js` exports a `tes
 builders. It also answers `https://calendar.google.com/**` locally so clicking an event never leaves the machine.
 Tests that move time use `page.clock.install({ time })` + `runFor`, not `setFixedTime` (lodash debounce
 never fires under a frozen `Date.now`).
+
+## Mobile layout check (T-025)
+
+The `mobile` project (Pixel 7, 412 x 915) proves things *work* on a phone; `expectFitsMobile`
+(`e2e/support/mobile-layout.js`) proves the page *fits*. Use it in every mobile spec:
+
+```js
+const { test } = require('./support/fixtures');
+const { expectFitsMobile } = require('./support/mobile-layout');
+
+test.describe('mobile', () => {
+  test.skip(({ isMobile }) => !isMobile, 'mobile only');
+
+  test('settings fits a phone', async ({ page, mockApi }) => {
+    await page.goto('/settings');
+    await expect(page.getByRole('button', { name: 'Save' })).toBeVisible(); // wait for the page first
+    await expectFitsMobile(page, {
+      name: 'settings',                   // screenshot: test-results/mobile/settings.png
+      allow: ['.kanban-columns'],         // may scroll sideways inside its own container
+      allowSmallTargets: ['.footer-links'],
+      allowSmallText: ['.legal'],
+    });
+  });
+});
+```
+
+It fails with a list of offending elements (kind, a short selector path and text, the measurement) when:
+
+| Check | Rule | Exemptions |
+|---|---|---|
+| `page-width` | `document.documentElement.scrollWidth` is wider than the screen | none |
+| `overflow` | a visible, non-`position: fixed` element's right (or left) edge is past the screen, including content cut off by an `overflow: hidden` parent. Only the outermost offender is listed. Content that is entirely off-canvas (fully clipped, e.g. a hidden carousel slide) is ignored | `allow` |
+| `cut-off` | content ends more than 2 px below the screen and can't be scrolled to: the window can't scroll (html/body are `overflow: hidden`, set by `Dashboard.css`) and no ancestor is a scroll container (e.g. a page sized `100vh` under the 52 px mobile top bar; use `calc(100vh - var(--app-topbar-height, 0px))`). Only the outermost offender is listed | `allow` |
+| `tap-target` | a visible `a[href]`, `button`, `input`, `select`, `textarea`, `summary` or `[role=button/link/tab/checkbox/switch/menuitem]` is smaller than **40 x 40 px** (an input's `<label>` counts toward its size; a target nested in another target is judged by the outer one) | `allowSmallTargets`; links inside a sentence (`display: inline` with other text in the parent, as in WCAG 2.5.8) are exempt automatically |
+| `text` | visible text is smaller than **12 px** (1 px visually-hidden text is ignored) | `allowSmallText` |
+
+- Selector options match the element itself or any ancestor (`Element.closest`), so `allow: ['.board']`
+  covers everything in the board. Thresholds can be changed with `minTarget` / `minFontSize`.
+- "Visible" means a box bigger than 1 x 1 px, not `display: none` / `visibility: hidden` /
+  `opacity: 0`, and not clipped away by an `overflow: hidden` parent. Content in a scroll container
+  (`overflow: auto`) counts, even below the fold.
+- The screen width is the layout viewport (`documentElement.clientWidth`): on an emulated phone
+  `innerWidth` grows to the content width, which would hide overflow.
+- A full-page screenshot is saved to `test-results/mobile/<name>.png` (default name: the URL path,
+  e.g. `projects-does-not-exist`) and attached to the test report, *before* checking, so failures
+  have a picture too. Pass `name` when one page is checked in several states (`login-logged-in`).
+  `screenshot: false` skips it, `fullPage: false` takes the viewport only.
+- Outside the `mobile` project it returns `{ skipped: true }` without checking, so it is safe in a
+  spec that runs on both projects. Still put `test.skip(({ isMobile }) => !isMobile)` on mobile-only
+  tests so desktop runs don't report them as passing.
+- `checkFitsMobile(page, opts)` returns the problem list without asserting or taking a screenshot
+  (works in any project): handy while fixing a page (`console.log(await checkFitsMobile(page))`).
+- Wait for the page to finish rendering before calling it (it waits for fonts and two animation
+  frames, not for data).
+- Self-test: `e2e/mobile-layout.spec.js` (hand-written pages, including a deliberately too-wide one).

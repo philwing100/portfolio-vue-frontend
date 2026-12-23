@@ -154,6 +154,7 @@ Item fields: `textString, scheduledDate, scheduledTime, scheduledStartTime, sche
 
 CSS custom properties on `:root`: `--primaryColor`, `--secondaryColor`, `--accentColor`.  
 Persisted in `localStorage('siteColors')` as JSON. Applied on app mount.  
+`--tap-target-min` (44px, `globals.css`): minimum size for buttons/links on phones (`@media (max-width: 768px)`); the e2e mobile check (`expectFitsMobile`, `e2e/README.md`) fails under 40px.  
 Edited via the Settings page with `vue-color` color pickers.
 
 ---
@@ -339,7 +340,7 @@ Active flashcard review session.
 
 **File:** `src/views/ProjectDetail.vue`
 
-Detailed view for a specific portfolio project (e.g., GPU K-Means clustering). Content is hardcoded per slug in the component. No API calls.
+Detailed view for a specific portfolio project (e.g., GPU K-Means clustering). Content is hardcoded per slug in the component. No API calls. The page scrolls itself (`.project-detail-page`, `inheritAttrs: false` so the app shell's padding stays on `.project-detail`).
 
 ---
 
@@ -355,7 +356,7 @@ Detailed view for a specific portfolio project (e.g., GPU K-Means clustering). C
 Uses `DocumentPictureInPicture` browser API to float the timer in its own window. State synced via `BroadcastChannel` across tabs.
 
 **Sidebar (T-005):**  
-`src/components/SidebarComponents/SideBar.vue` — Desktop: hamburger toggle, 52 px icon rail when collapsed, 160–400 px when open with a drag/keyboard resizer (double-click resets to 180), saved in `sidebar:desktop`. Mobile: 52 px top bar with a menu button; the menu overlays the page, starts closed and closes on navigation, backdrop tap or Escape. Sets the CSS variable `--app-topbar-height` (52px on mobile, else 0) — use it in full-height layouts (`calc(100vh - var(--app-topbar-height, 0px))`). Theme variables come from `src/views/cssViews/globals.css` (imported in `main.js`).
+`src/components/SidebarComponents/SideBar.vue` — Desktop: hamburger toggle, 52 px icon rail when collapsed, 160–400 px when open with a drag/keyboard resizer (double-click resets to 180), saved in `sidebar:desktop`. Mobile: 52 px top bar with a menu button; the menu overlays the page, starts closed and closes on navigation, backdrop tap or Escape. While it is open the page (the router-view root) is `inert` and gets `.scroll-locked`, so it can't be focused, tapped or scrolled (T-025); a page whose scroll container isn't its root must handle that itself (see `ProjectDetail.vue`). Sets the CSS variable `--app-topbar-height` (52px on mobile, else 0) — use it in full-height layouts (`calc(100vh - var(--app-topbar-height, 0px))`). Theme variables come from `src/views/cssViews/globals.css` (imported in `main.js`).
 
 **`src/anki.js`:**
 - `RATINGS` — `[{ value, label, color }]` for Again/Hard/Good/Easy
@@ -380,6 +381,7 @@ Quick-reference for every reusable component — props, emits, and usage snippet
 - Fixtures (`e2e/support/fixtures.js`): `mockApi`, `login(opts)`, `ymd(date)`.
 - The dev server is reused on :8080 or started; set `E2E_PORT` to use another port (required in git worktrees so they don't test another checkout's server).
 - Time: use `page.clock.install({ time })` when the code under test debounces with lodash (`setFixedTime` freezes `Date.now`, so `debounce` never fires); `setFixedTime` is fine otherwise.
+- Mobile layout: `expectFitsMobile(page, { name, allow, allowSmallTargets, allowSmallText })` from `e2e/support/mobile-layout.js` (page width, cut-off content, 40 px tap targets, 12 px text, screenshot to `test-results/mobile/`). Use it in mobile specs; see `e2e/README.md`.
 - Every fix/feature comes with tests; run the full suite before committing. Details: `e2e/README.md`.
 - `npm run lint` runs ESLint directly (the Vue CLI lint plugin isn't installed). It reports 27 pre-existing errors (single-word component names, `_`-prefixed keys, prop mutation in `Habit.vue`, unused components, a parse error in `LifeCalendar.vue`); none are from recent work.
 - `npm audit` lists dev-only findings in the Vue CLI dev server and `glob`. The production dependencies (`npm audit --omit=dev`) are clean. `overrides` in `package.json` pin patched versions of some build-tool dependencies. `/Stats` is taller than the viewport (known).
