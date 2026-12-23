@@ -212,6 +212,10 @@ export default {
   /* Use theme variables so the title is readable on any background */
   background: var(--primaryColor);
   color: var(--accentColor);
+  /* The app locks the page itself (html/body overflow: hidden, Dashboard.css), so this view scrolls
+     on its own; without it the end of a long project was cut off and unreachable (T-029). */
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
 }
 
 .project-detail__header {
@@ -305,5 +309,56 @@ export default {
 
 .bullets li {
   margin-bottom: 4px;
+}
+
+/* Phones (T-029): the shell puts a 52px top bar above the page and zeroes the left padding. */
+@media (max-width: 768px) {
+  .project-detail {
+    max-height: calc(100vh - var(--app-topbar-height, 0px) - 24px);
+    max-height: calc(100dvh - var(--app-topbar-height, 0px) - 24px);
+    padding-right: 0;
+    padding-bottom: 24px;
+  }
+
+  .project-detail__header,
+  .project-detail__content {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+
+  .project-detail__header {
+    margin-top: 8px;
+    margin-bottom: 16px;
+  }
+
+  .project-detail__content {
+    padding: 16px;
+  }
+
+  .back-button {
+    flex-shrink: 0;
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 1rem;
+    white-space: nowrap;
+  }
+
+  .title {
+    margin: 0;
+    font-size: 1.4rem;
+    line-height: 1.25;
+    overflow-wrap: break-word;
+    min-width: 0;
+  }
+
+  .hero-image {
+    display: block;
+    max-height: 220px;
+  }
+
+  .bullets {
+    margin-left: 0;
+    padding-left: 20px;
+  }
 }
 </style>

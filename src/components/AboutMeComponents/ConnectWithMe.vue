@@ -69,8 +69,11 @@ export default {
     transition: transform 0.2s ease-in-out;
 }
 
-.connect-container:hover {
-    transform: scale(1.02);
+/* Only where hover is real: on a phone a tap leaves :hover stuck and the box grows off the screen. */
+@media (hover: hover) {
+    .connect-container:hover {
+        transform: scale(1.02);
+    }
 }
 
 /* Title & Text */
@@ -179,5 +182,22 @@ export default {
 
 .white-theme .email-address {
     color: #444;
+}
+
+/* Phones (T-029): less padding, comfortable tap targets. */
+@media (max-width: 768px) {
+    .connect-container {
+        padding: 24px 16px;
+    }
+
+    .connect-title {
+        font-size: 1.5rem;
+    }
+
+    .connect-link {
+        min-height: 44px;
+        box-sizing: border-box;
+        justify-content: center;
+    }
 }
 </style>

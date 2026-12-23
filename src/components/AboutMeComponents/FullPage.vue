@@ -1,21 +1,22 @@
 <!-- eslint-disable -->
 <template>
-  <div class="fullpage-container" @wheel="handleScroll">
+  <div class="fullpage-container" :class="{ mobile: isMobile }" ref="container" data-testid="about-me"
+    @wheel="handleScroll" @scroll.passive="onNativeScroll">
     <div class="section" v-for="(section, index) in sections" :key="section.id" :ref="`section-${index}`"
-      :class="`section-${index}`">
-      <ProfilePicture v-if="index === 0 && activeSection === 0"/>
+      :class="`section-${index}`" :data-section="index">
+      <ProfilePicture v-if="index === 0 && isShown(0)"/>
 
 
       <transition name="fade" @before-leave="beforeLeave">
-        <SideScrolling v-if="index === 1 && activeSection === 1" />
+        <SideScrolling v-if="index === 1 && isShown(1)" />
       </transition>
       <h2 class="content">{{ section.title }}</h2>
       <p class="content" v-html="section.content.replace(/\n/g, '<br>')"></p>
 
-      <Projects v-if="index === 2 && activeSection === 2" />
-      <ConnectWithMe v-if="(index === 0 && activeSection === 0)" :isBlack="true" />
-      <ConnectWithMe v-if="(index === 3 && activeSection === 3)" :isBlack="false" />
-      <Experience  v-if="(index === 3 && activeSection === 3)" :experiences="[
+      <Projects v-if="index === 2 && isShown(2)" />
+      <ConnectWithMe v-if="(index === 0 && isShown(0))" :isBlack="true" />
+      <ConnectWithMe v-if="(index === 3 && isShown(3))" :isBlack="false" />
+      <Experience  v-if="(index === 3 && isShown(3))" :experiences="[
         {
           title: 'Software Engineer',
           company: 'Heartland National TB Center',
@@ -83,12 +84,42 @@ export default {
     return {
       activeSection: 0,
       isScrolling: false,
-      isLeaving: false
+      isLeaving: false,
+      // Phones (same breakpoint as the sidebar): the sections become one natively scrolling,
+      // snapping column, so a swipe moves through them and every section's content is rendered.
+      isMobile: false,
+      mobileQuery: null
     };
   },
   methods: {
+    isShown(index) {
+      return this.isMobile || this.activeSection === index;
+    },
+    onMobileQueryChange() {
+      this.isMobile = !!(this.mobileQuery && this.mobileQuery.matches);
+      // the layout changed under us (window resized / rotated): line the current section up again
+      this.$nextTick(() => this.scrollToSection(this.activeSection));
+    },
+    onNativeScroll() {
+      // Mobile only: keep activeSection in step with the section at the top of the screen.
+      if (!this.isMobile) return;
+      const container = this.$refs.container;
+      if (!container) return;
+      const probe = container.scrollTop + container.clientHeight / 3;
+      let current = 0;
+      this.sections.forEach((_, index) => {
+        const section = this.$refs[`section-${index}`][0];
+        if (section && section.offsetTop <= probe) current = index;
+      });
+      this.activeSection = current;
+    },
     scrollToSection(index) {
       const section = this.$refs[`section-${index}`][0];
+      if (section && this.isMobile) {
+        // Scroll only our own column (scrollIntoView would also nudge the page behind it).
+        this.$refs.container.scrollTo({ top: section.offsetTop, behavior: 'smooth' });
+        return;
+      }
       if (section) {
         section.scrollIntoView({ behavior: 'smooth' });
 
@@ -99,6 +130,7 @@ export default {
       }
     },
     handleScroll(event) {
+      if (this.isMobile) return; // native scrolling (with snap points) handles it
       if (this.isScrolling) return;
 
       this.isScrolling = true;
@@ -138,7 +170,17 @@ export default {
       }, 500);
     }
   },
+  created() {
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      this.mobileQuery = window.matchMedia('(max-width: 768px)');
+      this.isMobile = this.mobileQuery.matches;
+    }
+  },
+  beforeUnmount() {
+    if (this.mobileQuery) this.mobileQuery.removeEventListener('change', this.onMobileQueryChange);
+  },
   mounted() {
+    if (this.mobileQuery) this.mobileQuery.addEventListener('change', this.onMobileQueryChange);
     this.$nextTick(() => {
       // If routed here with a specific section (e.g. from a project detail), honor that
       const sectionFromRoute = this.$route && this.$route.query && this.$route.query.section;
@@ -230,5 +272,64 @@ export default {
   /* Make the text slide out and become visible when hovering the whole button area */
   transform: translateX(-20%);
   opacity: 1;
+}
+
+/* Phones (T-029): one natively scrolling column instead of wheel-driven full pages. A swipe
+   scrolls and stops at the top of the next section (snap-stop: a fling never skips one); inside a
+   section taller than the screen it scrolls freely. */
+.fullpage-container.mobile {
+  height: calc(100vh - var(--app-topbar-height, 0px));
+  height: calc(100dvh - var(--app-topbar-height, 0px));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+}
+
+.mobile .section {
+  height: auto;
+  min-height: 100%;
+  box-sizing: border-box;
+  flex-wrap: nowrap;
+  gap: 16px;
+  padding: 24px 16px 32px;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.mobile .content {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+/* The page dots would cover the text on a phone; swiping does the same job. */
+.mobile .scroll-indicator {
+  display: none;
+}
+
+/* Child roots: the skills marquee spans the screen edge to edge; boxes stay inside the padding. */
+.mobile #scroll-container {
+  width: auto;
+  align-self: stretch;
+  margin: 0 -16px;
+}
+
+.mobile .projects-container,
+.mobile .connect-container,
+.mobile .experience-container {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 700px;
+}
+
+/* The section heading already says "Experience". */
+.mobile .section-3 :deep(.experience-title) {
+  display: none;
+}
+
+/* End the last section with the call to action, after the roles. */
+.mobile .section-3 > .connect-container {
+  order: 1;
 }
 </style>
