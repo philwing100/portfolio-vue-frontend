@@ -145,4 +145,35 @@ export default {
   font-size: 0.9rem;
   color: #ccc;
 }
+
+/* Phones (T-029): fit inside the About Me column, smaller images. */
+@media (max-width: 768px) {
+  .projects-container {
+    box-sizing: border-box;
+    padding: 12px;
+    border-radius: 8px;
+  }
+
+  .projects-grid {
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .project-card {
+    padding: 10px;
+  }
+
+  .project-image {
+    height: 140px;
+  }
+
+  .project-title {
+    font-size: 1rem;
+    overflow-wrap: break-word;
+  }
+
+  .project-card:hover {
+    transform: none;
+  }
+}
 </style>

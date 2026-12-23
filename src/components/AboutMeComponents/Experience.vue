@@ -76,5 +76,24 @@
     margin-bottom: 5px;
     margin-right:40px;
   }
+
+  /* Phones (T-029) */
+  @media (max-width: 768px) {
+    .experience-container {
+      padding: 16px;
+    }
+
+    .experience-title {
+      font-size: 1.5rem;
+    }
+
+    .job-title {
+      font-size: 1.2rem;
+    }
+
+    .job-description li {
+      margin-right: 0;
+    }
+  }
   </style>
   
