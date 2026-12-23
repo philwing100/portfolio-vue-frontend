@@ -44,7 +44,7 @@ async function swipeUp(page, distance = 450) {
 /** Waits until momentum scrolling and snapping have finished (nothing moves for 200 ms). */
 async function waitForScrollToSettle(page) {
   await page.evaluate(() => new Promise((resolve) => {
-    const scroller = document.querySelector('[data-testid="about-me"], .project-detail');
+    const scroller = document.querySelector('[data-testid="about-me"], .project-detail-page');
     let last = -1;
     let still = 0;
     const tick = () => {

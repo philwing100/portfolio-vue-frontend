@@ -212,10 +212,8 @@ export default {
   /* Use theme variables so the title is readable on any background */
   background: var(--primaryColor);
   color: var(--accentColor);
-  /* The app locks the page itself (html/body overflow: hidden, Dashboard.css), so this view scrolls
-     on its own; without it the end of a long project was cut off and unreachable (T-029). */
-  max-height: calc(100vh - 40px);
-  overflow-y: auto;
+  /* No overflow here: .project-detail-page is the one scroller (html/body don't scroll, Dashboard.css).
+     T-029 had made this element scroll too; two nested scrollers would fight (T-025 + T-029 merge). */
 }
 
 .project-detail__header {
@@ -241,20 +239,6 @@ export default {
 
 .title {
   overflow-wrap: anywhere; /* long titles wrap instead of widening the page */
-}
-
-@media (max-width: 768px) {
-  /* the app shell sets padding-left: 0 inline on phones; keep the same 20px gutter as the right side */
-  .project-detail {
-    padding-left: 20px !important;
-  }
-
-  .back-button {
-    flex-shrink: 0;
-    white-space: nowrap;
-    min-height: var(--tap-target-min, 44px);
-    min-width: var(--tap-target-min, 44px);
-  }
 }
 
 .title {
@@ -311,11 +295,10 @@ export default {
   margin-bottom: 4px;
 }
 
-/* Phones (T-029): the shell puts a 52px top bar above the page and zeroes the left padding. */
+/* Phones (T-025 + T-029): the shell pads the page 52px from the top (menu bar) and zeroes the left
+   padding inline; the right padding goes too, and header and content get even 16px side margins. */
 @media (max-width: 768px) {
   .project-detail {
-    max-height: calc(100vh - var(--app-topbar-height, 0px) - 24px);
-    max-height: calc(100dvh - var(--app-topbar-height, 0px) - 24px);
     padding-right: 0;
     padding-bottom: 24px;
   }
@@ -337,7 +320,8 @@ export default {
 
   .back-button {
     flex-shrink: 0;
-    min-height: 44px;
+    min-height: var(--tap-target-min, 44px);
+    min-width: var(--tap-target-min, 44px);
     padding: 8px 14px;
     font-size: 1rem;
     white-space: nowrap;
@@ -347,8 +331,7 @@ export default {
     margin: 0;
     font-size: 1.4rem;
     line-height: 1.25;
-    overflow-wrap: break-word;
-    min-width: 0;
+    min-width: 0; /* long words wrap (overflow-wrap: anywhere above) */
   }
 
   .hero-image {
