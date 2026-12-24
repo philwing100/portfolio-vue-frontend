@@ -78,7 +78,11 @@ export function summarizeBackup(backup) {
     decks = sets.length;
     cards = sets.reduce((n, s) => n + (Array.isArray(s.cards) ? s.cards.length : 0), 0);
   }
-  return { days: dates.size, habits: (backup.streaks || []).length, decks, cards };
+  // Habits: the server's rows when logged in, else this device's copy (localStorage 'streaks', T-036).
+  const habits = Array.isArray(backup.streaks)
+    ? backup.streaks.length
+    : (Array.isArray(local.streaks?.habits) ? local.streaks.habits.length : 0);
+  return { days: dates.size, habits, decks, cards };
 }
 
 export function summaryText({ days, habits, decks, cards }) {

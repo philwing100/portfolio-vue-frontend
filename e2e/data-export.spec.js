@@ -82,6 +82,17 @@ test('logged out: the backup holds this device\'s data and no credentials', asyn
   expect(mockApi.calls('/export')).toHaveLength(0);
 });
 
+// Integration (T-035 + T-036): logged-out habits live in localStorage 'streaks'; they are in the file and counted.
+test('logged out: habits kept on this device are in the backup and the summary', async ({ page, mockApi }) => {
+  const habits = [{ id: 1, title: 'Run', days: 127, currentStreak: 2 }, { id: 2, title: 'Read', days: 127, currentStreak: 0 }];
+  await seedDevice(page, { streaks: JSON.stringify({ habits, updatedAt: '2026-12-20T10:00:00.000Z' }) });
+  await page.goto('/settings');
+  const { json } = await downloadBackup(page);
+  expect(json.device.localStorage.streaks.habits.map((h) => h.title)).toEqual(['Run', 'Read']);
+  await expect(page.getByTestId('data-summary')).toHaveText('Saved 1 day, 2 habits, 2 decks (2 cards)');
+  expect(mockApi.calls('/export')).toHaveLength(0);
+});
+
 test.describe('logged in', () => {
   test.beforeEach(async ({ login }) => { await login(); });
 
@@ -115,6 +126,17 @@ test.describe('logged in', () => {
     const { json } = await downloadBackup(page);
     expect(json.lists.map((l) => l.date)).toContain('2026-11-30');
     expect(json.account).toEqual({ email: 'test@example.com' });
+  });
+
+  // Integration (T-035 + T-036): the user's habits (the stateful /streaks fake) are in the backup, counted, without user_id.
+  test('the user\'s habits are in the backup and the summary', async ({ page, mockApi }) => {
+    mockApi.setStreaks([{ streak_id: 1, title: 'Run', current_streak: 4, highest_streak: 6, last_updated: '2026-12-20' }]);
+    await page.goto('/settings');
+    await expect(page.getByTestId('gcal-connect')).toBeVisible();
+    const { json } = await downloadBackup(page);
+    expect(json.streaks).toEqual([expect.objectContaining({ streak_id: 1, title: 'Run', current_streak: 4, highest_streak: 6 })]);
+    expect(json.streaks[0]).not.toHaveProperty('user_id');
+    await expect(page.getByTestId('data-summary')).toContainText('1 habit,');
   });
 
   test('while preparing the button is disabled; a failed export shows Retry and saves nothing', async ({ page, mockApi }) => {
