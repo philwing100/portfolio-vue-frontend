@@ -1,6 +1,37 @@
 <template>
-  <div class="life-calendar-root">
-    <div class="singleColumn">
+  <div class="life-calendar-root" :class="{ compact }">
+    <p v-if="selected" class="calendar-selection" aria-live="polite">{{ selectedText }}</p>
+
+    <!-- Phones: one row per year, 52 small squares across, so the whole grid fits the width. -->
+    <div v-if="compact" class="compact-calendar">
+      <div class="compact-header">
+        <div class="compact-age-label">Age &#8595;</div>
+        <div class="compact-weeks">
+          <div class="compact-weeks-title">Weeks &#8594;</div>
+          <div class="compact-week-numbers">
+            <span v-for="week in weekMarks" :key="week" class="compact-week-number"
+              :style="{ left: `calc(${(week - 1) / 52 * 100}% + ${(week - 1) / 52}px)` }"
+              :class="{ last: week === 52 }">{{ week }}</span>
+          </div>
+        </div>
+      </div>
+      <div v-for="row in rows" :key="row" class="compact-row" :data-row="row"
+        :class="{ 'calendar-row-gap': isDecadeRow(row) }">
+        <div class="compact-row-label">
+          <span v-if="row % 10 === 0">{{ row === 0 ? 'Birth' : row }}</span>
+        </div>
+        <div v-for="week in 52" :key="week" class="calendar-cell"
+          :class="cellClass(row, week)" @click="select(row, week)">
+          <div v-if="isLastFilled(row, week, 1)" class="fire-effect">
+            <div class="flame flame-1"></div>
+            <div class="flame flame-2"></div>
+            <div class="flame flame-3"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div v-else class="singleColumn">
       <div class="calendar-weeks-label">
         <div>Weeks</div>
         <span class="arrow">&#8594;</span>
@@ -20,12 +51,13 @@
               </div>
             </div>
 
-            <div v-for="row in Array.from({ length: 91 }, (_, i) => i)" :key="row" class="calendar-row">
+            <div v-for="row in rows" :key="row" class="calendar-row" :data-row="row">
               <div class="calendar-row-label">
                 {{ row === 0 ? 'Birth' : row }}
               </div>
               <div v-for="cell in 26" :key="cell" class="calendar-cell"
-                :class="{ filled: isFilled(row, cell, 1), 'on-fire': isLastFilled(row, cell, 1) }, { 'calendar-row-gap': row !== 0 && row % 10 === 0 }">
+                :class="[cellClass(row, cell), { 'calendar-row-gap': isDecadeRow(row) }]"
+                @click="select(row, cell)">
                 <div v-if="isLastFilled(row, cell, 1)" class="fire-effect">
                   <div class="flame flame-1"></div>
                   <div class="flame flame-2"></div>
@@ -44,10 +76,11 @@
               </div>
             </div>
 
-            <div v-for="row in Array.from({ length: 91 }, (_, i) => i)" :key="row" class="calendar-row">
+            <div v-for="row in rows" :key="row" class="calendar-row" :data-row="row">
               <div class="calendar-row-label"></div>
               <div v-for="cell in 26" :key="cell" class="calendar-cell"
-                :class="{ filled: isFilled(row, cell, 2), 'on-fire': isLastFilled(row, cell, 2) }, { 'calendar-row-gap': row !== 0 && row % 10 === 0 }">
+                :class="[cellClass(row, cell + 26), { 'calendar-row-gap': isDecadeRow(row) }]"
+                @click="select(row, cell + 26)">
                 <div v-if="isLastFilled(row, cell, 2)" class="fire-effect">
                   <div class="flame flame-1"></div>
                   <div class="flame flame-2"></div>
@@ -63,6 +96,12 @@
 </template>
 
 <script>
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const YEARS = 91; // rows: age 0 ("Birth") to 90; Stats.vue counts weeks remaining over the same 91 * 52
+// Same breakpoint as the 600px media queries in Stats.vue.
+const COMPACT_QUERY = '(max-width: 37.5rem)';
+
 export default {
   name: 'LifeCalendar',
   props: {
@@ -71,30 +110,83 @@ export default {
       required: true,
     },
   },
+  data() {
+    return {
+      compact: false,
+      selected: null, // { row, week } of the last tapped/clicked square
+      rows: Array.from({ length: YEARS }, (_, i) => i),
+      weekMarks: [1, 10, 20, 30, 40, 52],
+    };
+  },
   computed: {
     weeksSinceStart() {
       const now = new Date();
       const start = new Date(this.startDate);
       const diffMs = now - start;
-      return Math.floor(diffMs / (1000 * 60 * 60 * 24 * 7));
+      return Math.floor(diffMs / WEEK_MS);
     },
     lastFilledWeek() {
       return this.weeksSinceStart - 1;
     },
+    selectedText() {
+      if (!this.selected) return '';
+      const { row, week } = this.selected;
+      const index = this.weekIndex(row, week);
+      const start = new Date(this.startDate).getTime();
+      if (Number.isNaN(start)) return '';
+      const fmt = (ms) => new Date(ms).toLocaleDateString(undefined, {
+        year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC',
+      });
+      const from = start + index * WEEK_MS;
+      const to = from + 6 * DAY_MS;
+      let when = 'ahead';
+      if (index < this.lastFilledWeek) when = 'lived';
+      else if (index === this.lastFilledWeek) when = 'this week';
+      return `Age ${row}, week ${week}: ${fmt(from)} – ${fmt(to)} (${when})`;
+    },
+  },
+  watch: {
+    startDate() {
+      this.selected = null;
+    },
+  },
+  mounted() {
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      this.mediaQuery = window.matchMedia(COMPACT_QUERY);
+      this.onMediaChange = () => { this.compact = this.mediaQuery.matches; };
+      this.onMediaChange();
+      this.mediaQuery.addEventListener('change', this.onMediaChange);
+    }
+  },
+  beforeUnmount() {
+    if (this.mediaQuery) this.mediaQuery.removeEventListener('change', this.onMediaChange);
   },
   methods: {
-    isFilled(row, cell, col) {
-      // Calculate the week number for this cell
-      // Each row represents 52 weeks (26 per column)
-      // First column: weeks 1-26 of each year, second column: weeks 27-52 of each year
-      const weekInYear = (col === 1) ? cell : cell + 26;
-      const weekIndex = (row - 1) * 52 + weekInYear - 1;
-      return weekIndex < this.weeksSinceStart;
+    // Row = age in years (row 0 is the year from birth), week = 1..52 within that year.
+    weekIndex(row, week) {
+      return row * 52 + week - 1;
     },
-    isLastFilled(row, cell, col) {
-      const weekInYear = (col === 1) ? cell : cell + 26;
-      const weekIndex = (row - 1) * 52 + weekInYear - 1;
-      return weekIndex === this.lastFilledWeek;
+    isFilled(row, week) {
+      return this.weekIndex(row, week) < this.weeksSinceStart;
+    },
+    isLastFilled(row, week, col = 1) {
+      // col 2 = the desktop right-hand half (weeks 27-52), whose cells count 1..26
+      const w = col === 2 ? week + 26 : week;
+      return this.weekIndex(row, w) === this.lastFilledWeek;
+    },
+    isDecadeRow(row) {
+      return row !== 0 && row % 10 === 0;
+    },
+    cellClass(row, week) {
+      const s = this.selected;
+      return {
+        filled: this.isFilled(row, week),
+        'on-fire': this.isLastFilled(row, week),
+        selected: !!s && s.row === row && s.week === week,
+      };
+    },
+    select(row, week) {
+      this.selected = { row, week };
     },
   },
 };
@@ -121,7 +213,6 @@ export default {
 
 .calendar-age-label {
   padding-top: 2.5rem;
-  ;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -348,60 +439,6 @@ export default {
   }
 }
 
-/* Mobile: reduce cell sizes and spacing */
-@media (max-width: 37.5rem) { /* 600px */
-  .calendar-row {
-    margin-bottom: 0.32rem;
-  }
-
-  .calendar-row-label {
-    width: 1.6rem;
-    min-width: 1.2rem;
-    font-size: 0.75rem;
-    margin-right: 0.35rem;
-  }
-
-  .calendar-cell,
-  .header-row-cell {
-    width: 0.95rem;
-    height: 0.95rem;
-    min-width: 0.75rem;
-    min-height: 0.75rem;
-    margin-right: 0.18rem;
-  }
-
-  .header-row-cell {
-    margin-right: 0.18rem;
-    font-size: 0.75rem;
-  }
-
-  .flame-1 { width: 0.65rem; height: 1rem; }
-  .flame-2 { width: 0.5rem; height: 0.8rem; }
-  .flame-3 { width: 0.35rem; height: 0.65rem; }
-}
-
-/* Very small phones: tighten further */
-@media (max-width: 22.5rem) { /* 360px */
-  .calendar-cell,
-  .header-row-cell {
-    width: 0.85rem;
-    height: 0.85rem;
-    margin-right: 0.12rem;
-  }
-
-  .header-row-cell {
-    font-size: 0.7rem;
-  }
-
-  .arrow {
-    font-size: 1.6rem;
-  }
-
-  .calendar-age-label span {
-    font-size: 0.95rem;
-  }
-}
-
 .singleColumn {
   display: flex;
   flex-direction: column;
@@ -439,4 +476,117 @@ export default {
 .calendar-row-gap {
   margin-top: 0.5rem;
 }
+
+/* The square last clicked/tapped; its dates are shown in .calendar-selection */
+.calendar-cell.selected {
+  /* a dark ring inside a light one, visible on filled and empty squares */
+  outline: 0.125rem solid var(--primaryColor);
+  box-shadow: 0 0 0 0.25rem var(--accentColor);
+  z-index: 6;
+}
+
+/* Stays at the top of the Stats page's scroll area, so it is visible wherever the square was. */
+.calendar-selection {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--secondaryColor);
+  color: var(--accentColor);
+  font-size: 0.9rem;
+  text-align: center;
+  max-width: calc(100% - 1.5rem);
+  box-sizing: border-box;
+}
+
+/* ---- Phones (compact, below 600px): one row per year, 52 squares across ---- */
+.life-calendar-root.compact {
+  padding: 1rem 0.75rem;
+  box-sizing: border-box;
+}
+
+.compact-calendar {
+  --label-width: 2.25rem;
+  width: 100%;
+  max-width: 30rem;
+}
+
+.compact-header,
+.compact-row {
+  display: grid;
+  grid-template-columns: var(--label-width) repeat(52, minmax(0, 1fr));
+  column-gap: 1px;
+}
+
+.compact-header {
+  grid-template-columns: var(--label-width) 1fr;
+  align-items: end;
+  margin-bottom: 0.25rem;
+  color: var(--accentColor);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.compact-age-label {
+  white-space: nowrap;
+}
+
+.compact-weeks-title {
+  margin-bottom: 0.125rem;
+}
+
+.compact-week-numbers {
+  position: relative;
+  height: 1rem;
+}
+
+.compact-week-number {
+  position: absolute;
+  bottom: 0;
+}
+
+.compact-week-number.last {
+  left: auto !important;
+  right: 0;
+}
+
+.compact-row {
+  margin-bottom: 1px;
+}
+
+.compact-row.calendar-row-gap {
+  margin-top: 0.25rem;
+}
+
+.compact-row-label {
+  position: relative;
+  color: var(--accentColor);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.compact-row-label span {
+  position: absolute;
+  right: 0.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.compact .calendar-cell {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 1;
+  margin: 0;
+  border-radius: 1px;
+}
+
+.compact .flame-1 { width: 0.4rem; height: 0.6rem; }
+.compact .flame-2 { width: 0.3rem; height: 0.5rem; }
+.compact .flame-3 { width: 0.2rem; height: 0.4rem; }
 </style>

@@ -4,7 +4,7 @@ const { test, expect } = require('./support/fixtures');
 const pages = [
   { path: '/', selector: '.page-container', auth: true },
   { path: '/About-me', selector: '.app-content', auth: false },
-  // /Stats already overflowed before the sidebar change (min-height + max-height 100vh plus padding); not covered here.
+  { path: '/Stats', selector: '.stats-container', auth: false }, // scrolls itself (T-027)
 ];
 
 for (const p of pages) {
