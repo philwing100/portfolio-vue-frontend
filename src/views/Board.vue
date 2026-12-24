@@ -10,6 +10,7 @@
       </div>
       <div v-else class="board-heading"></div>
 
+      <DaySyncStatus />
       <div class="view-switch" role="group" aria-label="Board view">
         <button
           v-for="v in views"
@@ -23,6 +24,8 @@
         >{{ v.label }}</button>
       </div>
     </div>
+
+    <DaySyncNotice :currentDate="currentDate" />
 
     <div class="page-container" :style="{ 'background-color': 'var(--primaryColor)' }">
       <div class="lists-container">
@@ -67,6 +70,8 @@ import KanbanBoard from '@/components/KanbanComponents/KanbanBoard.vue';
 import BacklogView from '@/components/KanbanComponents/BacklogView.vue';
 import DateInput from '@/components/ListItems/DateInput.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import DaySyncStatus from '@/components/DashboardComponents/DaySyncStatus.vue';
+import DaySyncNotice from '@/components/DashboardComponents/DaySyncNotice.vue';
 import './cssViews/Dashboard.css';
 import dayLists from '../mixins/dayLists.js';
 import { addDays, describeDate } from '../date.js';
@@ -86,7 +91,7 @@ export default {
   name: 'BoardPage',
   // dailyLists / currentDate (the board's day) and their loading + saving: same as the dashboard
   mixins: [dayLists],
-  components: { KanbanBoard, BacklogView, DateInput, ConfirmDialog },
+  components: { KanbanBoard, BacklogView, DateInput, ConfirmDialog, DaySyncStatus, DaySyncNotice },
   data() {
     const saved = localStorage.getItem(VIEW_STORAGE_KEY);
     return {

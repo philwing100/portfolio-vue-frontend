@@ -7,6 +7,7 @@
 import { instance as axios } from './axios';
 import { getGoogleStatus } from './googleCalendar';
 import { getList } from './api';
+import { readStoredDay, isUnsynced, backendCopy } from './daySync';
 
 export const SYNC_DEBOUNCE_MS = 5000;
 export const PULL_INTERVAL_MS = 10 * 60 * 1000;
@@ -175,7 +176,9 @@ export function createExportSync({ isAuthenticated, beforeRequest, onChangedDate
  * @param vm the Dashboard component instance
  */
 export async function reloadChangedDays(vm, dates) {
-  const savePending = (date) => !!((vm.backendSaveTimers && vm.backendSaveTimers[date]) || (vm.heldSaves && vm.heldSaves[date]));
+  // T-039: a day with unsent local edits keeps them (daySync sends them)
+  const savePending = (date) => !!((vm.backendSaveTimers && vm.backendSaveTimers[date]) || (vm.heldSaves && vm.heldSaves[date]))
+    || isUnsynced(readStoredDay(date));
   for (const date of dates) {
     if (savePending(date)) continue;
     let data = null;
@@ -190,7 +193,7 @@ export async function reloadChangedDays(vm, dates) {
 
     const normalized = vm.normalizeLists(data.lists);
     // cache first, so the dailyLists watcher sees "unchanged" and doesn't save it back
-    localStorage.setItem(vm.getStorageKey(date), JSON.stringify(vm.buildListObject(date, normalized, vm.extractTimestamp(data))));
+    localStorage.setItem(vm.getStorageKey(date), JSON.stringify(backendCopy(date, normalized, vm.extractTimestamp(data))));
     if (date === vm.currentDate) vm.dailyLists = JSON.parse(JSON.stringify(normalized));
     if (Array.isArray(vm.rangeDates) && vm.rangeDates.includes(date)) vm.rangeLists = { ...vm.rangeLists, [date]: normalized };
   }

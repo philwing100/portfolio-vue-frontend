@@ -131,6 +131,14 @@ dismissToast(id);               // e.g. when the undo stops making sense (day ch
   (`RecurringTasksSettings.vue`). Deletes that cascade on the backend (backlog tasks, decks,
   folders, habits) keep their confirm dialogs.
 
+### `SyncStatus.vue`
+The shared sync status pill (T-019 look; shared since T-039): rounded, theme colours, orange border for offline/waiting, green for synced, a spinning ↻ for syncing, an optional retry button. Hidden when `mode` is null. Full text in `aria-label` (`role="status"`, polite); on screens ≤ 36rem `shortMessage` shows instead. Wrapped by `StudySyncStatus` (flashcards) and `DaySyncStatus` (dashboard days); build new sync indicators on it.
+```html
+<SyncStatus :mode="mode" :message="msg" shortMessage="2" icon="⇡" testid="my-sync" :showRetry="mode === 'waiting'" retryLabel="Send now" @retry="send" />
+```
+- **Props:** `mode` (String|null, also `data-state` and the `sync-status--<mode>` class), `message`, `shortMessage`, `title` (default `message`), `icon` (plain glyph), `spin`, `testid` (the retry button gets `<testid>-retry`), `showRetry`, `retryLabel` (aria-label/title), `retryText` (visible text instead of ↻)
+- **Emits:** `retry`
+
 ---
 
 ### `TestButton.vue`
@@ -241,7 +249,7 @@ Clickable set tile showing card count, due badge, and new badge.
 - **Emits:** `study`, `edit`, `delete`, `toggle-offline` (the set)
 
 ### `StudySyncStatus.vue`
-T-019 pill for the offline review queue: "Offline", "N reviews waiting to sync" (with a sync-now button), "Syncing N reviews…", "All reviews synced" (a few seconds). Hidden otherwise. Reads `syncState` from `src/studyOffline/reviewSync.js`; no props. Full text in `aria-label`; on narrow screens only the count shows.
+T-019 pill for the offline review queue: "Offline", "N reviews waiting to sync" (with a sync-now button), "Syncing N reviews…", "All reviews synced" (a few seconds). Hidden otherwise. Reads `syncState` from `src/studyOffline/reviewSync.js`; no props. Full text in `aria-label`; on narrow screens only the count shows. Renders `GeneralComponents/SyncStatus.vue`.
 ```html
 <StudySyncStatus v-if="$store.state.isAuthenticated" />
 ```
@@ -271,6 +279,23 @@ Create/edit set modal with three tabs: **Cards**, **Options**, **Import / Export
 - **Props:** `isOpen`, `set` (Object|null), `folders` (Array)
 - **Emits:** `save`, `delete`, `close`
 - **Import/Export:** User types term delimiter (default `\t`) and card delimiter (default `\n`); escape sequences `\t` and `\n` are parsed automatically.
+
+---
+
+## DashboardComponents
+
+### `DaySyncStatus.vue`
+T-039 pill for dashboard day saves (Dashboard and Board top rows): "Offline" / "Offline · not saved yet", "Saving…" (a save in flight for over ~1 s), "Not saved yet" with a **Retry** button (`retryNow()`: sends every unsent day and retries a failed day load). Hidden when everything is saved and when logged out. Reads `daySyncState` from `src/daySync.js`; no props. On phones it sits in the menu bar, between the menu button and the view switch. Renders `GeneralComponents/SyncStatus.vue` (`data-testid="day-sync-status"`).
+```html
+<DaySyncStatus />
+```
+
+### `DaySyncNotice.vue`
+T-039 banner (fixed, bottom centre) shown when the backend copy of a day won over this device's unsent edits: "This day changed on another device; your offline edits were kept aside." **Use my version** puts the kept copy (`dashboard-list-conflict:<date>`) back and sends it; **Dismiss** hides the notice (the copy stays).
+```html
+<DaySyncNotice :currentDate="currentDate" />
+```
+- **Props:** `currentDate` (the page's open day; other days are named instead of "This day")
 
 ---
 

@@ -12,6 +12,7 @@
           >>
         </div>
       </div>
+      <DaySyncStatus />
       <div class="view-switch" role="group" aria-label="Calendar view">
         <button
           v-for="view in calendarViews"
@@ -25,6 +26,8 @@
         >{{ view.label }}</button>
       </div>
     </div>
+
+    <DaySyncNotice :currentDate="currentDate" />
 
     <div class="page-container" :style="{ 'background-color': 'var(--primaryColor)' }">
       <div
@@ -103,9 +106,12 @@ import DateInput from '@/components/ListItems/DateInput.vue';
 import './cssViews/Dashboard.css';
 import MultiplayerToggle from '@/components/DashboardComponents/MultiplayerToggle.vue';
 import Pomodoro from '@/components/LearnComponents/Pomodoro.vue';
+import DaySyncStatus from '@/components/DashboardComponents/DaySyncStatus.vue';
+import DaySyncNotice from '@/components/DashboardComponents/DaySyncNotice.vue';
 import { getTodayDate, addDays, addMonths, weekDates, monthGridDates } from '../date.js'
 import { getList } from '../api.js';
 import dayLists from '../mixins/dayLists.js';
+import { isUnsynced, backendCopy } from '../daySync.js';
 import { googleEventsMixin } from '../googleCalendarEvents.js'; // T-009: Google events (googleItems)
 import { createExportSync, reloadChangedDays } from '../googleCalendarExport.js';
 
@@ -142,6 +148,8 @@ export default {
     MonthCalendar,
     DateInput,
     MultiplayerToggle,
+    DaySyncStatus,
+    DaySyncNotice,
   },
   data() {
     return {
@@ -297,11 +305,15 @@ export default {
       const merged = { ...this.rangeLists };
       results.forEach(([date, data]) => {
         if (!data || !Array.isArray(data.lists)) return;
+        const stored = this.getStoredList(date);
+        if (isUnsynced(stored)) { // unsent edits (T-039): show them; daySync sends them
+          merged[date] = this.normalizeLists(stored.lists);
+          return;
+        }
         const normalized = this.normalizeLists(data.lists);
         merged[date] = normalized;
-        const stored = this.getStoredList(date);
         if (!stored || !this.areListsEqual(normalized, this.normalizeLists(stored.lists))) {
-          const listObject = this.buildListObject(date, normalized, this.extractTimestamp(data));
+          const listObject = backendCopy(date, normalized, this.extractTimestamp(data));
           localStorage.setItem(this.getStorageKey(date), JSON.stringify(listObject));
         }
       });

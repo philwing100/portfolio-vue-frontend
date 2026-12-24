@@ -54,6 +54,7 @@ src/
   date.js          # Date utility helpers (UTC-safe)
   recurring.js     # Recurring-task rules: matching, instances, storage (T-006)
   toast.js         # App-wide toasts (showToast/dismissToast), rendered by ToastHost.vue (T-034)
+  daySync.js       # Dashboard day saves: unsent-edit markers, retries, newer-wins on load, status (T-039)
   streaks.js       # Habit streaks: API row mapping, streak rules, logged-out storage (T-036)
   googleCalendar.js # Google Calendar connection client (status/connect/disconnect/settings)
   backup.js        # Settings → Your data: build + download the JSON backup (T-035)
@@ -171,7 +172,8 @@ Edited via the Settings page with `vue-color` color pickers.
 | `siteColors` | `{ primaryColor, secondaryColor, accentColor }` |
 | `lifecalendar-birth-date` | Birth date for Stats page |
 | `pomodoro_state` | Timer state (duration, mode, timestamps) |
-| `dashboard-list-object:YYYY-MM-DD` | Cached task list per day |
+| `dashboard-list-object:YYYY-MM-DD` | Cached task list per day: `{ parent_page, date, lists, timestamp, synced?, baseTimestamp?, userId? }`. T-039: `synced: false` = edited here, not yet confirmed by the backend (only `userId`'s login sends it; missing = synced); `baseTimestamp` = the backend timestamp the copy was made from (`src/daySync.js`) |
+| `dashboard-list-conflict:YYYY-MM-DD` | T-039: unsent local edits of a day kept aside when the backend's copy won on load (one per day; `keptAt`, `backendTimestamp`). "Use my version" in the notice restores it |
 | `dashboard:calendarView` | Dashboard view: `day` / `week` / `month` |
 | `board:view` | Board page view: `board` / `backlog` |
 | `backlog` | `{ items: [{ id, textString, createdAt, description?, attempts?, history?, source? }], updatedAt }` — backlog tasks (`src/backlog.js`) |
@@ -208,14 +210,17 @@ The primary productivity page. A view switch (`Day` / `Week` / `Month` / `Board`
 
 **Item editor (`ListElement.vue`):** start/end/estimate, a **Description** textarea, created/done/missed info, repeat, **Backlog** (T-012) and delete. Rows show ≡ when an item has a description and ↻N for missed attempts. On a past day a bar offers **Move to today** for its unfinished tasks (not recurring instances). The calendar `EventCard.vue` edits the description too.
 
-**Data flow:** For each date: paint from `localStorage('dashboard-list-object:<date>')`, then `getList({ parent_page: 'dashboard', date })`. Saves go to localStorage immediately and to the backend debounced. **Saves for a date are held until that date's backend load has finished** (`backendLoaded`/`heldSaves`, T-007) so a device without the day cached can't save its default list over real data. After the load, recurring-task instances due that day are added (`applyRecurringTasks`, T-006).
+**Data flow:** For each date: paint from `localStorage('dashboard-list-object:<date>')`, then `getList({ parent_page: 'dashboard', date })`. Saves go to localStorage immediately and to the backend debounced. **Saves for a date are held until that date's backend load has succeeded** (`backendLoaded`/`heldSaves`, T-007) so a device without the day cached can't save its default list over real data. After the load, recurring-task instances due that day are added (`applyRecurringTasks`, T-006).
+
+**Unsaved edits (T-039, `src/daySync.js`):** every local edit is stored with `synced: false` (+ `userId`, `baseTimestamp`) until `createList` resolves. A failed save is retried (5 s doubling to 60 s, on `online`, tab visible, app start via `startDaySync()` in `main.js`, login, and when the day is opened); only the newest stored copy is sent, one save per date at a time. On load, `reconcileDay` decides: a synced copy is replaced by a differing backend copy (as before); an unsent copy stays and is re-sent if the backend has nothing, still has the copy it was based on, or an older one; if the backend's is newer (another device), or the local copy was never matched against the backend (e.g. a list typed while a fresh device was loading), the backend wins and the local copy goes to `dashboard-list-conflict:<date>` with a notice (`DaySyncNotice.vue`, "Use my version" / "Dismiss"). A failed load keeps `backendLoaded` false and saves held, retries with the same back-off, and the day stays editable from the local copy (recurring instances wait for the load). The `DaySyncStatus.vue` pill (top row of Dashboard and Board) shows Offline / Saving… / Not saved yet · Retry, and leaving the page with unsent edits asks first (`beforeunload`). The week/month range load and the T-010 pull leave unsent days alone; `appendItemsToDay` (T-012) keeps a winning unsent copy. Spec: `e2e/dashboard-unsynced.spec.js`.
 
 **`ListElement.vue` model sync (T-008):** it keeps its own copy of the lists and ignores only the exact echo of its own last emit (`lastEmitted`). Don't reintroduce a one-shot "internal update" flag: it dropped real data arriving in the same tick and caused blank lists to be saved over days.
 
 **Mobile:** `activeMobileView` toggle switches between calendar and list (not shown simultaneously on mobile).
 
 Day loading/saving (localStorage cache, backend refresh, saves held until the day's backend data has loaded,
-recurring instances) lives in `src/mixins/dayLists.js`, shared with the Board page. Leaving the page saves the
+recurring instances) lives in `src/mixins/dayLists.js`, shared with the Board page; sending, retries and the
+unsent/synced rules live in `src/daySync.js` (T-039). Leaving the page saves the
 last edit and sends pending debounced backend saves; a day's load waits for an in-flight save of that day.
 
 ---
@@ -416,7 +421,7 @@ Quick-reference for every reusable component — props, emits, and usage snippet
 ## Tests
 
 - `npm run test:e2e` — Playwright UI tests in `e2e/*.spec.js`, run in the installed **Microsoft Edge** for two projects: `desktop` (1366×850) and `mobile` (Pixel 7). Some tests are desktop- or mobile-only (skipped on the other).
-- The backend is **faked in the browser** by `e2e/support/mock-api.js` (seed lists with `mockApi.setLists`, inspect `mockApi.calls()`/`requests`, `mockApi.on()` for custom endpoints, `mockApi.connectGoogle()`), so tests never need the real API or database.
+- The backend is **faked in the browser** by `e2e/support/mock-api.js` (seed lists with `mockApi.setLists(date, lists, parentPage, timestamp?)`, inspect `mockApi.calls()`/`requests`, `mockApi.on()` for custom endpoints, `mockApi.listFailures = { createList: 500 | 'network', getList: … }` for failing list calls, `mockApi.connectGoogle()`), so tests never need the real API or database. Like the backend, it stores the timestamp a `createList` sends (unchanged lists keep theirs) and returns it from `getList` (default epoch 0).
 - Fixtures (`e2e/support/fixtures.js`): `mockApi`, `login(opts)`, `ymd(date)`.
 - The dev server is reused on :8080 or started; set `E2E_PORT` to use another port (required in git worktrees so they don't test another checkout's server).
 - Time: use `page.clock.install({ time })` when the code under test debounces with lodash (`setFixedTime` freezes `Date.now`, so `debounce` never fires); `setFixedTime` is fine otherwise.
