@@ -73,6 +73,13 @@ test.describe('mobile', () => {
     // when the window itself can scroll, a long page is fine
     await page.setContent(doc('<article style="height:2000px">long page</article>'));
     expect(await checkFitsMobile(page)).toEqual([]);
+
+    // ...unless a screen-high overflow:hidden box clips it: the window has nothing to scroll to (T-040)
+    await page.setContent(doc('<main style="height:100vh;overflow:hidden"><article id="clipped" style="height:2000px">long page</article></main>'));
+    expect(await checkFitsMobile(page)).toEqual([expect.objectContaining({ kind: 'cut-off', element: expect.stringContaining('article#clipped') })]);
+    // a clipping box taller than the screen shows past it, so the window scrolls to it
+    await page.setContent(doc('<main style="height:150vh;overflow:hidden"><article style="height:2000px">long page</article></main>'));
+    expect(await checkFitsMobile(page)).toEqual([]);
   });
 
   test('small tap targets fail; labels, inline text links and allowSmallTargets are fine', async ({ page }) => {

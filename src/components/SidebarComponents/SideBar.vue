@@ -58,10 +58,11 @@
   <!-- Mobile backdrop: tap to close -->
   <div v-if="isMobile && isOpen" class="sidebar-overlay" data-testid="sidebar-overlay" @click="close"></div>
 
-  <!-- While the mobile menu is open the page behind is inert (no focus, no taps) and can't scroll -->
+  <!-- The routed page's root is the one scroll container (.app-content, T-040). While the mobile menu
+       is open the page behind is inert (no focus, no taps) and can't scroll. -->
   <router-view
     class="app-content"
-    :class="{ resizing, 'scroll-locked': pageLocked }"
+    :class="{ resizing, 'scroll-locked': pageLocked, 'app-content--fixed': fixedHeight }"
     :style="contentStyle"
     :inert="pageLocked"
   ></router-view>
@@ -130,6 +131,8 @@ export default {
 
     const isOpen = computed(() => (isMobile.value ? mobileOpen.value : desktopOpen.value));
     const pageLocked = computed(() => isMobile.value && mobileOpen.value);
+    // Pages that are exactly one screen and scroll inside themselves, if at all (route meta, T-040)
+    const fixedHeight = computed(() => route.matched.some((r) => r.meta && r.meta.fixedHeight));
 
     const sidebarWidthPx = computed(() => {
       if (isMobile.value) return isOpen.value ? MOBILE_WIDTH : 0;
@@ -138,7 +141,7 @@ export default {
 
     const contentStyle = computed(() =>
       isMobile.value
-        ? { paddingLeft: '0px', paddingTop: TOPBAR_HEIGHT + 'px' }
+        ? { paddingLeft: '0px', marginTop: TOPBAR_HEIGHT + 'px' } // the scroll area starts under the top bar
         : { paddingLeft: sidebarWidthPx.value + 'px' }
     );
 
@@ -169,7 +172,7 @@ export default {
       if (isMobile.value) mobileOpen.value = false;
     };
 
-    // Pages that size themselves with vh subtract this (see Dashboard.css).
+    // .app-content (and pages that size themselves with vh) subtract this.
     watch(isMobile, (mobile) => {
       document.documentElement.style.setProperty('--app-topbar-height', mobile ? TOPBAR_HEIGHT + 'px' : '0px');
     }, { immediate: true });
@@ -236,6 +239,7 @@ export default {
       isMobile,
       isOpen,
       pageLocked,
+      fixedHeight,
       resizing,
       desktopWidth,
       sidebarWidthPx,
@@ -370,8 +374,24 @@ export default {
   outline: none;
 }
 
+/* One scroll model for every page (T-040): the routed page's root is the app's only scroll
+   container, exactly the screen below the mobile top bar (contentStyle adds the bar as a top margin
+   and the desktop sidebar as left padding). The document itself never scrolls. Page roots set no
+   height, overflow or margin of their own; a child that fills the page uses min-height: 100%. */
 .app-content {
+  box-sizing: border-box;
+  height: calc(100vh - var(--app-topbar-height, 0px));
+  height: calc(100dvh - var(--app-topbar-height, 0px));
+  flex: none;
+  overflow-x: hidden;
+  overflow-y: auto;
   transition: padding-left 0.3s ease-out;
+}
+
+/* Fixed-height pages (route meta fixedHeight: Dashboard, Board, About Me) don't scroll as a whole;
+   their own panels scroll. */
+.app-content.app-content--fixed {
+  overflow: hidden;
 }
 
 /* Mobile menu open: the page keeps its scroll position but can't be scrolled */

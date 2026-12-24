@@ -214,11 +214,17 @@ export default {
 </script>
 
 <style>
+/* The document doesn't scroll: each page's root (.app-content, SideBar.vue) is the scroll container.
+   html/body don't hide overflow either, so nothing can be cut off where that model is broken. */
 body,
 html {
+  height: 100%;
   margin: 0;
   padding: 0;
   font-size: 16px; /* base for rem units */
+}
+body {
+  overflow-x: hidden; /* no sideways page scroll (was in Dashboard.css) */
 }
 #app {
   height: 100%;

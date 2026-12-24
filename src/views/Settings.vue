@@ -118,10 +118,7 @@ export default {
 .settings-root {
   background: var(--primaryColor);
   color: var(--accentColor); /* was --primaryColor: the "Select Site Themes" heading was invisible (T-024) */
-  /* the page body doesn't scroll, so the settings page scrolls itself */
-  box-sizing: border-box;
-  height: calc(100vh - var(--app-topbar-height, 0px));
-  overflow-y: auto;
+  /* the page root is the scroll container (.app-content, T-040) */
 }
 .ColorPickerContainer {
   margin-left: 1rem;

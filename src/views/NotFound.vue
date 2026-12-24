@@ -16,7 +16,7 @@
   <style scoped>
   .not-found {
     text-align: center;
-    margin-top: 50px;
+    padding-top: 50px; /* not a margin: the page root is exactly the screen's height (T-040) */
   }
 
   /* On a phone the link gets a full-size tap target (it looks the same) */

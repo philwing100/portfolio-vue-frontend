@@ -308,8 +308,8 @@ export default {
 </script>
 
 <style scoped>
+/* The page root is the screen's height (.app-content, T-040) and scrolls if needed. */
 .media-session {
-  min-height: 100vh;
   background-color: var(--primaryColor);
   color: var(--accentColor);
   display: flex;

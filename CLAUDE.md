@@ -278,7 +278,7 @@ Life calendar visualization: a 91-row × 52-column grid where each cell = one we
 - `LifeCalendar.vue` — Renders the grid, calculates weeks elapsed since birth date. Desktop/tablet: two halves (weeks 1–26, 27–52). Below 600 px (`matchMedia`, `compact`): one row per year, 52 small squares across, labels every 10 weeks/years (T-027). Rows carry `data-row`.
 - `DateInput.vue` — Set birth date (persisted in localStorage); Stats enlarges it on phones via `:deep`.
 
-The page scrolls itself (`.stats-container`, `calc(100vh - var(--app-topbar-height))`). Specs: `e2e/stats.spec.js`, `e2e/stats-mobile.spec.js`.
+Scrolls like every page (see Layout). With two halves, the squares shrink to fit the width (`--cell`, a container query on `.life-calendar-root`, T-040), so the whole grid fits beside the open sidebar at 1366 px. Specs: `e2e/stats.spec.js`, `e2e/stats-mobile.spec.js`, `e2e/page-scroll.spec.js`.
 
 The visual gives a memento-mori perspective on time.
 
@@ -288,7 +288,7 @@ The visual gives a memento-mori perspective on time.
 
 **File:** `src/views/Settings.vue`
 
-Theme colours, recurring tasks, the Google Calendar connection and Your data (backup download). The page scrolls itself (`height: calc(100vh - var(--app-topbar-height))`).
+Theme colours, recurring tasks, the Google Calendar connection and Your data (backup download).
 
 **Key components:**
 - `ColorPicker.vue` — Wraps `vue-color` for primary, secondary, and accent color selection; `Button.vue` — Save/apply. Changes update CSS variables on `:root` and persist to `localStorage('siteColors')`.
@@ -366,7 +366,17 @@ Active flashcard review session.
 
 **File:** `src/views/ProjectDetail.vue`
 
-Detailed view for a specific portfolio project (e.g., GPU K-Means clustering). Content is hardcoded per slug in the component. No API calls. The page scrolls itself (`.project-detail-page`, `inheritAttrs: false` so the app shell's padding stays on `.project-detail`).
+Detailed view for a specific portfolio project (e.g., GPU K-Means clustering). Content is hardcoded per slug in the component. No API calls.
+
+---
+
+## Layout (page scrolling, T-040)
+
+- **One scroll container.** The routed page's root gets `.app-content` from the `<router-view>` in `SideBar.vue`. It is the app's only scroll container: `box-sizing: border-box; height: calc(100dvh - var(--app-topbar-height)); overflow-y: auto; overflow-x: hidden`. On phones it starts below the 52 px top bar (`margin-top`), so sticky headers (`top: 0`) and `scrollIntoView` stop under the bar; on desktop the sidebar is its `padding-left`. The document (html/body) never scrolls and doesn't hide overflow (no global `overflow: hidden`).
+- **Pages don't size themselves to the screen.** No `100vh` / `min-height: 100vh` and no `height`, `overflow` or margins on a page root: the shell does it. A full-height child uses `min-height: 100%` (e.g. `.stats-container`). A flex-column root can let one child scroll (`flex: 1; overflow-y: auto`, e.g. SetEditor's card list).
+- **Fixed-height pages** (exactly one screen, their own panels scroll): route `meta: { fixedHeight: true }` → `.app-content--fixed` (`overflow: hidden`). Dashboard, Board (`calc(100vh - 10vh - topbar)` panels) and About Me (`FullPage.vue`: wheel-driven sections on desktop, snap scrolling on phones).
+- The mobile menu's lock (`.scroll-locked`, `inert`) applies to this container, so it works on every page.
+- Spec: `e2e/page-scroll.spec.js` (every route, desktop + phone, long data from `e2e/support/long-pages.js`): no document scroll, the shell is one screen, nothing cut off (`checkFitsMobile` `cut-off`), and the page's last element can be scrolled fully into view.
 
 ---
 
@@ -382,7 +392,7 @@ Detailed view for a specific portfolio project (e.g., GPU K-Means clustering). C
 Uses `DocumentPictureInPicture` browser API to float the timer in its own window. State synced via `BroadcastChannel` across tabs.
 
 **Sidebar (T-005):**  
-`src/components/SidebarComponents/SideBar.vue` — Desktop: hamburger toggle, 52 px icon rail when collapsed, 160–400 px when open with a drag/keyboard resizer (double-click resets to 180), saved in `sidebar:desktop`. Mobile: 52 px top bar with a menu button; the menu overlays the page, starts closed and closes on navigation, backdrop tap or Escape. While it is open the page (the router-view root) is `inert` and gets `.scroll-locked`, so it can't be focused, tapped or scrolled (T-025); a page whose scroll container isn't its root must handle that itself (see `ProjectDetail.vue`). Sets the CSS variable `--app-topbar-height` (52px on mobile, else 0) — use it in full-height layouts (`calc(100vh - var(--app-topbar-height, 0px))`). Theme variables come from `src/views/cssViews/globals.css` (imported in `main.js`).
+`src/components/SidebarComponents/SideBar.vue` — Desktop: hamburger toggle, 52 px icon rail when collapsed, 160–400 px when open with a drag/keyboard resizer (double-click resets to 180), saved in `sidebar:desktop`. Mobile: 52 px top bar with a menu button; the menu overlays the page, starts closed and closes on navigation, backdrop tap or Escape. While it is open the page (the router-view root) is `inert` and gets `.scroll-locked`, so it can't be focused, tapped or scrolled (T-025). Sets the CSS variable `--app-topbar-height` (52px on mobile, else 0). How pages scroll: see Layout. Theme variables come from `src/views/cssViews/globals.css` (imported in `main.js`).
 
 **`src/anki.js`:**
 - `RATINGS` — `[{ value, label, color }]` for Again/Hard/Good/Easy

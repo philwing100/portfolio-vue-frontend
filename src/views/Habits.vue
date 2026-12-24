@@ -227,9 +227,8 @@ export default {
 
 </script>
 <style scoped>
+/* The page root scrolls (.app-content, T-040). */
 .habits-page {
-  overflow: auto;
-  min-height: 100%;
   background-color: var(--primaryColor);
   color: var(--accentColor);
 }

@@ -1,10 +1,8 @@
 <!-- eslint-disable -->
 <template>
-  <!-- The page scrolls itself (html/body don't scroll, see Dashboard.css). The router-view's
-       class/style (app shell padding) stay on .project-detail, so its layout is unchanged; inert
-       (mobile menu open) goes on both, since a scroll container can take keyboard focus. -->
-  <div class="project-detail-page" :inert="$attrs.inert">
-  <div class="project-detail" v-bind="$attrs">
+  <!-- The page root is the app's scroll container (.app-content, T-040). -->
+  <div class="project-detail-page">
+  <div class="project-detail">
     <div class="project-detail__header">
       <button class="back-button" @click="goBack">← Back</button>
       <h1 class="title" v-if="project">{{ project.title }}</h1>
@@ -166,7 +164,6 @@ const PROJECT_DETAILS = [
 
 export default {
   name: 'ProjectDetail',
-  inheritAttrs: false,
   props: {
     slug: {
       type: String,
@@ -190,19 +187,13 @@ export default {
 
 <style scoped>
 .project-detail-page {
-  height: 100vh; /* the mobile top bar is covered by .project-detail's top padding */
-  overflow-y: auto;
-  /* a column flex box like #app, so .project-detail sizes and centres exactly as before */
+  /* a column flex box like #app, so .project-detail sizes and centres as it always has */
   display: flex;
   flex-direction: column;
 }
 
 .project-detail-page > .project-detail {
   flex-shrink: 0;
-}
-
-.project-detail-page[inert] {
-  overflow: hidden; /* mobile menu open: keep the place, don't scroll */
 }
 
 .project-detail {
@@ -212,8 +203,7 @@ export default {
   /* Use theme variables so the title is readable on any background */
   background: var(--primaryColor);
   color: var(--accentColor);
-  /* No overflow here: .project-detail-page is the one scroller (html/body don't scroll, Dashboard.css).
-     T-029 had made this element scroll too; two nested scrollers would fight (T-025 + T-029 merge). */
+  /* No overflow here: .project-detail-page (the page root, .app-content) is the one scroller. */
 }
 
 .project-detail__header {

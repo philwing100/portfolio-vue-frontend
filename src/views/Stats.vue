@@ -62,19 +62,17 @@ export default {
 </script>
 
 <style scoped>
-/* The page scrolls itself (html/body don't scroll, see Dashboard.css): fill the screen below the
-   mobile top bar, padding included, so the end of the calendar can be scrolled to. */
+/* The page root (.app-content, T-040) scrolls; this fills it, padding included. No overflow here:
+   .calendar-selection sticks to the top of the page's scroll container. */
 .stats-container {
   width: 100%;
-  height: calc(100vh - var(--app-topbar-height, 0px));
+  min-height: 100%;
   box-sizing: border-box;
   background: var(--primaryColor, #343541);
   padding: 2rem 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  overflow-y: auto;
-  overflow-x: hidden;
 }
 
 h1 {
