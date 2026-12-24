@@ -16,6 +16,7 @@
         :list="column.cards"
         group="kanban"
         item-key="key"
+        draggable=".kanban-card"
         class="kanban-cards"
         ghost-class="kanban-ghost"
         :delay="250"
@@ -26,7 +27,7 @@
         <template #item="{ element: card }">
           <article
             class="kanban-card"
-            :class="{ done: column.key === 'done' }"
+            :class="{ done: column.key === 'done', 'kanban-card--new': !!card.itemId && card.itemId === highlightId }"
             :style="{ borderLeftColor: card.color }"
             :data-testid="`kanban-card`"
             :data-text="card.text"
@@ -72,6 +73,15 @@
         </template>
         <template #footer>
           <div v-if="!column.cards.length" class="kanban-empty">Drop tasks here</div>
+          <BaseButton
+            v-if="addEnabled"
+            variant="ghost"
+            size="sm"
+            class="kanban-add"
+            :aria-label="`Add task to ${column.title}`"
+            :data-testid="`kanban-add-${column.key}`"
+            @click="$emit('add', column.key)"
+          >+ Add task</BaseButton>
         </template>
       </draggable>
     </section>
@@ -80,6 +90,7 @@
 
 <script>
 import draggable from 'vuedraggable';
+import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
 import { setComplete, touch } from '@/taskMeta.js';
 import { DEFAULT_ITEM_COLOR } from '@/theme';
 
@@ -100,14 +111,21 @@ export function itemStatus(item) {
 
 export default {
   name: 'KanbanBoard',
-  components: { draggable },
+  components: { draggable, BaseButton },
   props: {
     lists: { type: Array, required: true }, // the day's lists (v-model:lists)
     date: { type: String, default: null },  // the day shown (for task history entries, T-012)
     backlogEnabled: { type: Boolean, default: false }, // show "Backlog" on cards (T-012)
     busy: { type: Boolean, default: false },
+    addEnabled: { type: Boolean, default: false }, // "+ Add task" at the foot of each column (T-055)
+    highlightId: { type: String, default: null },  // itemId of a just-added card: shown and highlighted
   },
-  emits: ['update:lists', 'move-to-backlog'],
+  emits: ['update:lists', 'move-to-backlog', 'add'],
+  watch: {
+    highlightId(id) {
+      if (id) this.$nextTick(() => this.revealCard(id));
+    },
+  },
   computed: {
     columns() {
       const columns = KANBAN_COLUMNS.map((c) => ({ ...c, cards: [] }));
@@ -136,6 +154,22 @@ export default {
     },
   },
   methods: {
+    /** Scroll the board (sideways on phones) and the card's column so the card is in view. */
+    revealCard(itemId) {
+      const card = this.$el.querySelector(`[data-testid="kanban-card"][data-key="${CSS.escape(itemId)}"]`);
+      if (!card) return;
+      const column = card.closest('.kanban-column');
+      const cards = card.closest('.kanban-cards');
+      if (column && this.$el.scrollWidth > this.$el.clientWidth) {
+        this.$el.scrollTo({ left: column.offsetLeft - column.parentElement.offsetLeft - 12 });
+      }
+      if (cards) {
+        const top = card.offsetTop - cards.offsetTop;
+        if (top < cards.scrollTop || top + card.offsetHeight > cards.scrollTop + cards.clientHeight) {
+          cards.scrollTop = Math.max(0, top - 8);
+        }
+      }
+    },
     onDragChange(status, event) {
       if (event.added) this.moveCard(event.added.element, status);
     },
@@ -259,6 +293,21 @@ export default {
 .kanban .kanban-move:disabled { opacity: 0.5; cursor: default; }
 .kanban .kanban-to-backlog { margin-right: auto; }
 .kanban-ghost { opacity: 0.4; }
+.kanban .kanban-add {
+  width: 100%;
+  justify-content: flex-start;
+  opacity: 0.85;
+}
+.kanban .kanban-add:hover:not(:disabled) { opacity: 1; }
+/* a just-added card (T-055) */
+.kanban-card--new { animation: kanban-card-new 2s ease-out; }
+@keyframes kanban-card-new {
+  0%, 40% { box-shadow: 0 0 0 0.15rem var(--accentColor); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kanban-card--new { animation: none; outline: 0.15rem solid var(--accentColor); }
+}
 .kanban-empty {
   font-size: 0.8rem;
   opacity: 0.6;

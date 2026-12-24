@@ -22,12 +22,12 @@ async function openAt(page, path, { boardView = 'board' } = {}) {
   await page.goto(path);
 }
 
-/** Variant + size and the computed look of every visible BaseButton (icon-only close buttons aside). */
+/** Variant + size and the computed look of every visible BaseButton (round icon-only buttons aside: ×, the board's +). */
 async function buttonLooks(page) {
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
   await page.mouse.move(0, 0); // no hover state
   return page.$$eval('.base-btn', (els) => els
-    .filter((el) => el.getClientRects().length && el.getAttribute('aria-label') !== 'Close')
+    .filter((el) => el.getClientRects().length && !['Close', 'Add task'].includes(el.getAttribute('aria-label')))
     .map((el) => {
       const cs = getComputedStyle(el);
       const pick = (re) => ([...el.classList].find((c) => re.test(c)) || '?').replace('base-btn--', '');
@@ -180,6 +180,12 @@ test.describe('logged in', () => {
     await page.goto('/Streaks'); // the clock from openAt keeps running
     const add = page.getByTestId('habit-add').locator('button');
     await expectDialogRules(page, { open: () => add.click(), opener: add, name: 'Create habit', persistent: true });
+  });
+
+  test('the board\'s "Add task" sheet follows the dialog rules (T-055)', async ({ page, isMobile }) => {
+    await openAt(page, '/board');
+    const opener = isMobile ? page.getByTestId('board-fab') : page.getByTestId('kanban-add-todo');
+    await expectDialogRules(page, { open: () => opener.click(), opener, name: 'Add task' });
   });
 
   test('the list colour drawer follows the dialog rules and leaves the event card open', async ({ page, isMobile }) => {

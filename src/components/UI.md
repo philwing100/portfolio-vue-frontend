@@ -123,7 +123,11 @@ filled) and a 40 px ghost close button (`aria-label="Close"`, `data-testid="moda
 ```
 - **Props:** `isOpen` (Boolean), `persistent` (Boolean: a backdrop click doesn't close it, for forms
   such as `HabitModal`; Escape and × still do), `label` (accessible name when there is no
-  header slot)
+  header slot), `placement` (`'center'` (default) | `'sheet'`, T-055: on phones ≤ 768 px the dialog is
+  docked to the bottom, full width, top corners rounded, `max-height: 90dvh`, with a grab bar and a
+  44 px ×; its footer stays above the on-screen keyboard (`visualViewport`) and the safe area. Desktop
+  shows the normal centred dialog), `initialFocus` (CSS selector of the element to focus on open,
+  e.g. `".my-field input"`; default: the first focusable element, the ×)
 - **Emits:** `close` (×, Escape, or a backdrop click that started on the backdrop)
 - **Behaviour:** `role="dialog"`, `aria-modal="true"`, named by the header slot (`aria-labelledby`).
   On open focus moves to the first focusable element in the dialog (else the dialog); Tab and
@@ -133,6 +137,8 @@ filled) and a 40 px ghost close button (`aria-label="Close"`, `data-testid="moda
   a widget that needs Escape for itself must `stopPropagation`.
   Header and footer stay in place and only the body scrolls, so a tall form keeps its buttons in view
   (T-030).
+- Elements under an `inert` ancestor are skipped by the Tab trap (e.g. a collapsed
+  `DownwardExpandContent`).
 - The keyboard/focus part is `src/dialog.js` (`createDialog({ onEscape })` → `open(el)`, `onKeydown`,
   `close()`); the calendar `Drawer.vue` uses it directly for its side sheet. Build any new overlay on
   `GenericModal` or `createDialog`.
@@ -148,6 +154,9 @@ Collapsible section with animated arrow toggle.
 </DownwardExpandContent>
 ```
 - **Props:** `label` (String, required), `initiallyExpanded` (Boolean, default false)
+- The header is a `<button>` with `aria-expanded` (at least `--tap-target-min` tall); collapsed content
+  is `inert`, so Tab skips it. Expanded content isn't clipped (a time picker inside can open). Used by
+  `TaskSheet` ("More details").
 
 ---
 
@@ -221,6 +230,29 @@ Debug/test button with a label prop.
 - **Props:** `label` (String), `onClick` (Function, required)
 
 ---
+
+## KanbanComponents
+
+### `TaskSheet.vue` (T-055)
+The board's "Add task" sheet: `GenericModal placement="sheet"` (bottom sheet on phones, dialog on
+desktop). Task (`TextField`, 500 chars, focused on open, Enter adds), Where (Day / Backlog), Day
+(`DateInput`), Status (To do / In progress / Done), List (`Dropdown`, only for the board's own day
+with more than one list), and **More details** (`DownwardExpandContent`: Description, Start
+`TimeInput`, Estimate `MinuteInput`). The two switches use the `.view-switch` markup (`role="group"`,
+`aria-pressed`). Footer: **Add another** (secondary: adds, clears Task, keeps the other choices and
+shows "Added … · Undo" in the sheet) and **Add task** (primary, submit). Both disabled while Task is
+blank, `loading` while saving. Closing with something typed asks "Discard this task?" (`ConfirmDialog`).
+```html
+<TaskSheet :isOpen="open" :boardDate="currentDate" :defaults="{ where: 'day', status: 'todo', date }"
+  :lists="['Work', 'Home']" :save="addTask" @close="open = false" />
+```
+- **Props:** `isOpen`, `boardDate` (String, required: the board's day), `defaults` (`{ where, status, date }`
+  the sheet opens with), `lists` (titles of the board day's visible lists), `save` (Function, required:
+  `(task, { another }) => Promise<{ message, undo }>`; `task` = `{ text, where, date, status, listTitle,
+  description, startTime, estimate }`. Throw an Error with `userMessage` to show it in the sheet: the
+  sheet stays open with what was typed)
+- **Emits:** `close`
+- `Board.vue` does the saving (`newDayTask` in `src/backlog.js`), the toast and the Undo.
 
 ## Root-level Components
 

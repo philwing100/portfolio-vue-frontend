@@ -37,7 +37,10 @@
             :date="currentDate"
             :backlogEnabled="true"
             :busy="dayActionBusy"
+            :addEnabled="true"
+            :highlightId="highlightId"
             @move-to-backlog="moveCardToBacklog"
+            @add="(status) => openAddSheet({ status })"
           />
         </div>
         <BacklogView
@@ -53,6 +56,26 @@
         />
       </div>
     </div>
+
+    <!-- phones: add a task from either view (T-055); lifted above any toast so Undo stays tappable -->
+    <BaseButton
+      variant="primary"
+      class="board-fab"
+      aria-label="Add task"
+      title="Add task"
+      data-testid="board-fab"
+      :style="fabLift ? { bottom: `${fabLift}px` } : null"
+      @click="openAddSheet()"
+    ><font-awesome-icon icon="plus" /></BaseButton>
+
+    <TaskSheet
+      :isOpen="sheet.open"
+      :boardDate="currentDate"
+      :defaults="sheet.defaults"
+      :lists="boardListTitles"
+      :save="addTask"
+      @close="sheet.open = false"
+    />
 
     <ConfirmDialog
       :isOpen="!!pendingDelete"
@@ -72,13 +95,17 @@ import DateInput from '@/components/ListItems/DateInput.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import DaySyncStatus from '@/components/DashboardComponents/DaySyncStatus.vue';
 import DaySyncNotice from '@/components/DashboardComponents/DaySyncNotice.vue';
+import TaskSheet from '@/components/KanbanComponents/TaskSheet.vue';
+import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
+import { showToast, dismissToast, toastState } from '@/toast.js';
 import './cssViews/Dashboard.css';
 import dayLists from '../mixins/dayLists.js';
 import { addDays, describeDate } from '../date.js';
 import {
   loadLocalBacklog, loadBacklog, saveBacklog, newBacklogItem,
-  dayItemFromBacklog, addItemToLists, appendItemToDay,
+  dayItemFromBacklog, addItemToLists, appendItemToDay, newDayTask, removeItemsFromDay,
 } from '../backlog.js';
+import { KANBAN_COLUMNS } from '@/components/KanbanComponents/KanbanBoard.vue';
 import { setDescription } from '../taskMeta.js';
 
 const VIEW_STORAGE_KEY = 'board:view';
@@ -91,7 +118,9 @@ export default {
   name: 'BoardPage',
   // dailyLists / currentDate (the board's day) and their loading + saving: same as the dashboard
   mixins: [dayLists],
-  components: { KanbanBoard, BacklogView, DateInput, ConfirmDialog, DaySyncStatus, DaySyncNotice },
+  components: {
+    KanbanBoard, BacklogView, DateInput, ConfirmDialog, DaySyncStatus, DaySyncNotice, TaskSheet, BaseButton,
+  },
   data() {
     const saved = localStorage.getItem(VIEW_STORAGE_KEY);
     return {
@@ -102,7 +131,34 @@ export default {
       error: '',
       notice: '',
       pendingDelete: null,
+      sheet: { open: false, defaults: {} }, // the "Add task" sheet (T-055)
+      highlightId: null, // a card just added to the board's day
+      fabLift: 0,        // px from the bottom for the + button while toasts are shown
     };
+  },
+  computed: {
+    /** Titles of the board day's visible lists, for the sheet's List picker. */
+    boardListTitles() {
+      const titles = (this.dailyLists || [])
+        .filter((l) => l && l.visible !== false && String(l.title || '').trim())
+        .map((l) => l.title);
+      return [...new Set(titles)];
+    },
+    toastCount() {
+      return toastState.toasts.length;
+    },
+  },
+  watch: {
+    toastCount() {
+      this.$nextTick(() => this.measureFabLift());
+    },
+    currentDate(newDate, oldDate) {
+      // T-034 rule: an Undo for the day that was shown is dropped when the day changes
+      this.addToasts = (this.addToasts || []).filter((t) => {
+        if (t.boardDay && t.date === oldDate) dismissToast(t.id);
+        return !(t.boardDay && t.date === oldDate);
+      });
+    },
   },
   methods: {
     setView(view) {
@@ -149,6 +205,108 @@ export default {
       this.notice = '';
       this.commitBacklog(this.backlog.items.filter((i) => i.id !== item.id));
     },
+    /** Open the "Add task" sheet; `status` = the column whose "+ Add task" was pressed. */
+    openAddSheet({ status = 'todo' } = {}) {
+      this.sheet = {
+        open: true,
+        defaults: { where: this.view === 'backlog' ? 'backlog' : 'day', status, date: this.currentDate },
+      };
+    },
+    dayLabel(date) {
+      const d = describeDate(date);
+      return `${d.weekday} ${d.day} ${d.month}`;
+    },
+    /**
+     * TaskSheet's save: add the task to the board's day, another day or the backlog. Resolves to
+     * `{ message, undo }`; throws (with `userMessage`) if another day can't be loaded or saved.
+     * "Add task" closes the sheet and shows a toast with Undo; "Add another" keeps it open.
+     */
+    async addTask(task, { another = false } = {}) {
+      this.error = '';
+      this.notice = '';
+      let result;
+      if (task.where === 'backlog') {
+        const item = newBacklogItem(task.text);
+        setDescription(item, task.description);
+        await this.commitBacklog([...this.backlog.items, item]);
+        result = {
+          message: `Added '${item.textString}' to the backlog`,
+          undo: () => this.commitBacklog(this.backlog.items.filter((i) => i.id !== item.id)),
+        };
+      } else {
+        const { date } = task;
+        const item = newDayTask(task);
+        const column = KANBAN_COLUMNS.find((c) => c.key === item.status) || KANBAN_COLUMNS[0];
+        const message = `Added '${item.textString}' to ${column.title} · ${this.dayLabel(date)}`;
+        if (date === this.currentDate) await this.dayLoad;
+        if (date === this.currentDate) {
+          this.dailyLists = addItemToLists(this.dailyLists, item, task.listTitle ? { title: task.listTitle } : null);
+          this.highlightCard(item.itemId);
+        } else {
+          try {
+            await appendItemToDay(date, item, this.isAuthenticated);
+          } catch (e) {
+            console.warn('Failed to add a task to another day:', e);
+            const err = new Error('append failed');
+            err.userMessage = `Couldn't add '${item.textString}' to ${this.dayLabel(date)} (the day couldn't be loaded or saved). Nothing was lost; try again.`;
+            throw err;
+          }
+        }
+        result = { message, undo: () => this.removeAddedTask(date, item) };
+        result.boardDay = date === this.currentDate;
+        result.date = date;
+      }
+      if (!another) {
+        this.sheet.open = false;
+        this.showAddedToast(result);
+      }
+      return result;
+    },
+    showAddedToast(result) {
+      const id = showToast({
+        message: result.message,
+        actionLabel: 'Undo',
+        onAction: () => {
+          Promise.resolve(result.undo()).catch(() => {});
+        },
+        onClose: () => {
+          this.addToasts = (this.addToasts || []).filter((t) => t.id !== id);
+        },
+      });
+      this.addToasts = [...(this.addToasts || []), { id, date: result.date, boardDay: !!result.boardDay }];
+    },
+    /** Undo of an add: take the task off its day again (the open day, or load-and-save another one). */
+    async removeAddedTask(date, item) {
+      if (date === this.currentDate) {
+        await this.dayLoad;
+        this.removeDayItems([item.itemId]);
+        return;
+      }
+      try {
+        await removeItemsFromDay(date, [item.itemId], this.isAuthenticated);
+      } catch (e) {
+        console.warn('Failed to undo adding a task:', e);
+        const message = `Couldn't remove '${item.textString}' from ${this.dayLabel(date)}; it's still there.`;
+        showToast({ message });
+        const err = new Error('undo failed');
+        err.userMessage = message;
+        throw err;
+      }
+    },
+    highlightCard(itemId) {
+      clearTimeout(this.highlightTimer);
+      this.highlightId = itemId;
+      this.highlightTimer = setTimeout(() => { this.highlightId = null; }, 2500);
+    },
+    /** Keep the + button clear of the toasts (they sit at the bottom on phones). */
+    measureFabLift() {
+      const host = document.querySelector('[data-testid="toast-host"]');
+      if (!this.toastCount || !host) {
+        this.fabLift = 0;
+        return;
+      }
+      this.fabLift = Math.ceil(window.innerHeight - host.getBoundingClientRect().top) + 12;
+    },
     /** Put a backlog task on `date` and take it out of the backlog. */
     async moveToDay(item, date) {
       if (this.busyId) return;
@@ -175,6 +333,11 @@ export default {
         this.busyId = null;
       }
     },
+  },
+  beforeUnmount() {
+    clearTimeout(this.highlightTimer);
+    (this.addToasts || []).forEach((t) => dismissToast(t.id)); // leaving the page drops the Undo
+    this.addToasts = [];
   },
   async mounted() {
     // (the dayLists mixin's mounted hook loads the board's day)
@@ -209,5 +372,26 @@ export default {
   color: var(--accentColor);
 }
 .board-error { background: color-mix(in srgb, var(--color-danger) 20%, transparent); border: 1px solid var(--color-danger); }
+/* the + button (T-055): phones only */
+.board-page .board-fab { display: none; }
+@media (max-width: 768px) {
+  .board-page .board-fab {
+    display: inline-flex;
+    position: fixed;
+    right: 1rem;
+    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    z-index: 900;
+    width: 3.5rem;
+    height: 3.5rem;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 1.4rem;
+    box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.35);
+    transition: bottom 0.15s ease;
+  }
+  /* room to scroll the last card / row out from under the + button */
+  .board-page :deep(.kanban-cards),
+  .board-page :deep(.backlog-items) { padding-bottom: 5rem; }
+}
 .board-notice { opacity: 0.85; }
 </style>

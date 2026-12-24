@@ -1,10 +1,11 @@
 <template>
     <div class="expand-container">
-        <div class="header" @click="toggleExpand">
+        <!-- a real button (keyboard, aria-expanded); collapsed content is inert so Tab skips it (T-055) -->
+        <button type="button" class="header" :aria-expanded="String(isExpanded)" @click="toggleExpand">
             <span class="label">{{ label }}</span>
-            <span class="arrow" :class="{ 'rotated': isExpanded }">▼</span>
-        </div>
-        <div class="content" :class="{ 'expanded': isExpanded }">
+            <span class="arrow" :class="{ 'rotated': isExpanded }" aria-hidden="true">▼</span>
+        </button>
+        <div class="content" :class="{ 'expanded': isExpanded }" :inert="isExpanded ? null : ''">
             <slot></slot>
         </div>
     </div>
@@ -47,13 +48,26 @@ export default {
 }
 
 .header {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--tap-target-min);
   background: var(--secondaryColor);
+  color: var(--accentColor);
+  font: inherit;
+  text-align: left;
+  border: none;
+  border-radius: var(--radius-md);
   padding: 0.75rem 1rem;
   cursor: pointer;
   display: flex;
   justify-content: space-between;
   align-items: center;
   border-bottom: 0.0625rem solid var(--primaryColor);
+}
+
+.header:focus-visible {
+  outline: 0.125rem solid var(--color-focus);
+  outline-offset: 0.125rem;
 }
 
 .header:hover {
@@ -74,7 +88,7 @@ export default {
   color: var(--accentColor);
 }
 
-.arrow.expanded {
+.arrow.rotated {
   transform: rotate(180deg);
 }
 
@@ -86,6 +100,7 @@ export default {
 
 .content.expanded {
   max-height: 31.25rem;
+  overflow: visible; /* pop-ups inside (time picker) aren't clipped */
 }
 
 .content-inner {

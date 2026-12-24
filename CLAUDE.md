@@ -255,6 +255,19 @@ Two views (switch top right, remembered in `board:view`):
   first (backend when logged in) so nothing is overwritten; on failure the task stays in the backlog.
 - Board cards are keyed by `itemId`, show the description (3 lines) and missed attempts (↻N), and have a
   **Backlog** button (T-012, `moveItemToBacklog` in the `dayLists` mixin).
+- **Adding tasks (T-055):** a **+ Add task** button at the foot of every column (`KanbanBoard` `addEnabled`,
+  emits `add(status)`) and, on phones, a round floating **+** (`board-fab`, both views; it moves up while
+  toasts are shown so it never covers Undo). Both open `KanbanComponents/TaskSheet.vue` (bottom sheet on
+  phones, dialog on desktop; see `UI.md`). Where it goes: the board's own day (`await dayLoad`, then
+  `addItemToLists` into the chosen list; saved by the `dayLists` mixin; the card is scrolled into view and
+  highlighted via `highlightId`), another day (`appendItemToDay`: loads that day first; on failure the
+  sheet shows the error and keeps the text) or the backlog (`newBacklogItem` + `setDescription`,
+  `commitBacklog`). Day items come from `newDayTask` (`src/backlog.js`: new id, `source: 'manual'`, start /
+  estimate defaults like `dayItemFromBacklog`, Done = `setComplete`). "Add task" closes the sheet and
+  toasts "Added '<task>' to <column> · <day>" (or "to the backlog") with **Undo** (another day:
+  `removeItemsFromDay`, load-and-save like `appendItemsToDay`); "Add another" keeps it open and shows
+  the same line with Undo inside the sheet. The Undo for the board's day is dropped when the day changes,
+  and all of them when the page is left (T-034 rule). Spec: `e2e/board-add-task.spec.js`.
 
 ---
 

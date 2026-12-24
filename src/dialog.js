@@ -23,10 +23,13 @@ const FOCUSABLE = [
 
 const openDialogs = [];
 
-/** Visible, focusable elements inside `root`, in tab order (DOM order; positive tabindex isn't used). */
+/**
+ * Visible, focusable elements inside `root`, in tab order (DOM order; positive tabindex isn't used).
+ * Elements under an `inert` ancestor (e.g. a collapsed DownwardExpandContent) can't take focus.
+ */
 export function focusableIn(root) {
   if (!root) return [];
-  return [...root.querySelectorAll(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
+  return [...root.querySelectorAll(FOCUSABLE)].filter((el) => el.getClientRects().length > 0 && !el.closest('[inert]'));
 }
 
 export function createDialog({ onEscape, initialFocus } = {}) {

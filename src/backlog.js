@@ -13,19 +13,19 @@
 // newer copy (by updatedAt) wins on load.
 
 import { getList, createList } from './api.js';
-import { getTodayDate } from './date.js';
+import { getTodayDate, timeToMinutes } from './date.js';
 import {
   readStoredDay, normalizeLists, buildListObject, dayStorageKey, localEditCopy, backendCopy,
   reconcileDay, applyReconcile, markVerified, recount,
 } from './daySync.js';
-import { carriedMeta, leaveDay } from './taskMeta.js';
+import { carriedMeta, leaveDay, newItemMeta, setComplete, setDescription } from './taskMeta.js';
 import { DEFAULT_ITEM_COLOR } from '@/theme';
 
 export const BACKLOG_PARENT_PAGE = 'backlog';
 export const BACKLOG_DATE = '2000-01-01';
 const STORAGE_KEY = 'backlog';
 const DEFAULT_LIST_TITLE = 'Daily List'; // what the dashboard calls a day's first list
-const DEFAULT_ESTIMATE_MINUTES = 30;
+export const DEFAULT_ESTIMATE_MINUTES = 30;
 
 export function emptyBacklog() {
   return { items: [], updatedAt: null };
@@ -143,11 +143,22 @@ export async function saveBacklog(state, isAuthenticated) {
 
 // ── moving a backlog task onto a day ─────────────────────────────────────
 
-function formatTime(totalMinutes) {
+export function formatTime(totalMinutes) {
   const t = Math.max(0, Math.min(totalMinutes, 24 * 60 - 1));
   const h = Math.floor(t / 60);
   const m = t % 60;
   return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}${h >= 12 ? 'pm' : 'am'}`;
+}
+
+/** Where a task put on `date` starts by default (minutes): today the next quarter hour, else 9:00am. */
+function defaultStartMinutes(date, now = new Date()) {
+  if (date !== getTodayDate()) return 9 * 60;
+  return Math.min(Math.ceil((now.getHours() * 60 + now.getMinutes()) / 15) * 15, 23 * 60 + 30);
+}
+
+/** The default start time ('8:15am') of a task put on `date` (see dayItemFromBacklog). */
+export function defaultStartTime(date, now = new Date()) {
+  return formatTime(defaultStartMinutes(date, now));
 }
 
 /**
@@ -155,10 +166,7 @@ function formatTime(totalMinutes) {
  * days at 9:00am (so it lands somewhere sensible on the day calendar); 30 minutes long.
  */
 export function dayItemFromBacklog(backlogItem, date, now = new Date()) {
-  let start = 9 * 60;
-  if (date === getTodayDate()) {
-    start = Math.min(Math.ceil((now.getHours() * 60 + now.getMinutes()) / 15) * 15, 23 * 60 + 30);
-  }
+  const start = defaultStartMinutes(date, now);
   const startTime = formatTime(start);
   return {
     textString: backlogItem.textString,
@@ -179,6 +187,38 @@ export function dayItemFromBacklog(backlogItem, date, now = new Date()) {
     backlogId: backlogItem.id,
     updatedAt: now.toISOString(),
   };
+}
+
+/**
+ * A brand-new task for `date` (T-055, the board's "Add task" sheet): a full day item with a new
+ * id. Start and estimate default like dayItemFromBacklog; `status` is 'todo' | 'in-progress' |
+ * 'done' (done = complete, through setComplete); a blank description is left out.
+ */
+export function newDayTask({ text, date, status = 'todo', description = '', startTime = null, estimate = null }, now = new Date()) {
+  const nowIso = now.toISOString();
+  const typed = timeToMinutes(startTime);
+  const start = typed === null ? defaultStartMinutes(date, now) : typed;
+  const minutes = Math.round(Number(estimate)) > 0 ? Math.min(Math.round(Number(estimate)), 24 * 60) : DEFAULT_ESTIMATE_MINUTES;
+  const begins = formatTime(start);
+  const item = {
+    ...newItemMeta('manual', nowIso),
+    textString: String(text || '').trim(),
+    scheduledCheckbox: true,
+    scheduledDate: date,
+    scheduledTime: begins,
+    scheduledStartTime: begins,
+    scheduledEndTime: formatTime(start + minutes),
+    taskTimeEstimate: minutes,
+    recurringTask: false,
+    recurringFrequency: null,
+    dueDateCheckbox: false,
+    dueDate: null,
+    complete: false,
+    status: status === 'in-progress' || status === 'done' ? status : 'todo',
+  };
+  setComplete(item, item.status === 'done', { date, now: nowIso });
+  setDescription(item, description, nowIso);
+  return item;
 }
 
 /**
@@ -219,6 +259,27 @@ export async function appendItemToDay(date, item, isAuthenticated) {
 
 /** Like appendItemToDay for several `{ item, into }` entries (see addItemToLists) in one save. */
 export async function appendItemsToDay(date, entries, isAuthenticated) {
+  return editDay(date, (base) => entries.reduce((acc, { item, into }) => addItemToLists(acc, item, into), base), isAuthenticated);
+}
+
+/**
+ * Take the items with these itemIds off a day that isn't open in the UI (e.g. undoing an add,
+ * T-055). Loaded and saved like appendItemsToDay; throws if that fails (then nothing changed).
+ */
+export async function removeItemsFromDay(date, itemIds, isAuthenticated) {
+  const ids = new Set(itemIds);
+  return editDay(date, (base) => normalizeLists(base).map((l) => ({
+    ...l,
+    items: l.items.filter((i) => !(i && ids.has(i.itemId))),
+  })), isAuthenticated);
+}
+
+/**
+ * Change a day that isn't open in the UI: `change(lists)` returns the new lists. The day is
+ * loaded first (the backend copy when logged in, else the local copy), so nothing else that day
+ * had is overwritten. Throws if the day can't be loaded or saved; then nothing has changed.
+ */
+async function editDay(date, change, isAuthenticated) {
   const stored = readStoredDay(date);
   let base = stored ? stored.lists : [];
   if (isAuthenticated) {
@@ -230,7 +291,7 @@ export async function appendItemsToDay(date, entries, isAuthenticated) {
     if (outcome !== 'local' && outcome !== 'none' && outcome !== 'same') applyReconcile(date, outcome, stored, data);
     if (outcome !== 'local' && data && Array.isArray(data.lists)) base = data.lists;
   }
-  const lists = entries.reduce((acc, { item, into }) => addItemToLists(acc, item, into), base);
+  const lists = change(base);
   if (!isAuthenticated) {
     const listObject = localEditCopy(date, lists);
     localStorage.setItem(dayStorageKey(date), JSON.stringify(listObject));
