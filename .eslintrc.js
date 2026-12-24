@@ -4,6 +4,9 @@ module.exports = {
   root: true,
   env: {
     node: true,
+    browser: true,
+    es2020: true, // globalThis
+    'vue/setup-compiler-macros': true, // defineProps / defineEmits in <script setup>
   },
   extends: [
     'plugin:vue/vue3-essential',
@@ -11,16 +14,9 @@ module.exports = {
   parserOptions: {
     parser: '@babel/eslint-parser',
   },
-  rules: {},
-  overrides: [
-    {
-      // Button.vue is a `<script setup>` component, so its name comes from the file name, and
-      // eslint-plugin-vue 8 doesn't read `defineOptions({ name })`. T-037 replaces/deletes it;
-      // renaming the file now would touch every importer for nothing. Remove this entry with it.
-      files: ['src/components/GeneralComponents/Button.vue'],
-      rules: {
-        'vue/multi-word-component-names': 'off',
-      },
-    },
-  ],
+  rules: {
+    // A name used but never imported or declared (e.g. a re-exported constant used locally without an
+    // import) is a runtime ReferenceError; T-042 shipped one to a branch before this was on.
+    'no-undef': 'error',
+  },
 };
