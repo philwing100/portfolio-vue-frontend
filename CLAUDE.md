@@ -286,6 +286,14 @@ Two views (switch top right, remembered in `board:view`):
   keep the card's rank. The backlog is shown in its array order: drag a row (long press on phones; not from its
   inputs) or Alt+↑/↓ on a focused row; a new task goes on top, a task moved there from a day goes at the bottom.
   Spec: `e2e/board-ranking.spec.js`.
+- **Opening a task (T-056):** a click/tap on a card's body, or Enter/Space on a focused card, opens it in
+  `TaskSheet` edit mode (`KanbanBoard` `openable`, emits `open(itemId)`; the card's buttons and the end of a
+  touch drag don't). Save applies text, description, start/end/estimate and status in one go (`touch`,
+  `setComplete` like `moveCard`), and a list change moves it to that list. A new Day moves the task:
+  `leaveDay` + `appendItemsToDay` on that day first, then `removeDayItems` here; if that day can't be loaded
+  or saved nothing changes and the sheet shows the error. A backlog row's text (`backlog-open`) opens it too
+  (title, description; Where = Day schedules it like "This week…"). The meta line is `metaLine` in
+  `taskMeta.js` (shared with `ListElement`). Spec: `e2e/board-task-detail.spec.js`.
 
 ---
 

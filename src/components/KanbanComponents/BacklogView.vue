@@ -33,6 +33,8 @@
       filter="input, textarea, select"
       :prevent-on-filter="false"
       @update:model-value="(next) => $emit('reorder', next)"
+      @start="dragging = true"
+      @end="onDragEnd"
     >
       <template #item="{ element: item, index }">
       <li
@@ -48,7 +50,13 @@
         @keydown.alt.down.self.prevent="nudge(index, 1)"
       >
         <div class="backlog-item-main">
-          <span class="backlog-item-text">{{ item.textString }}</span>
+          <button
+            type="button"
+            class="backlog-item-text"
+            :aria-label="`Open '${item.textString}'`"
+            data-testid="backlog-open"
+            @click="openItem(item)"
+          >{{ item.textString }}</button>
           <span v-if="item.attempts" class="backlog-attempts" :title="`Missed ${item.attempts}×`" data-testid="backlog-attempts">↻{{ item.attempts }}</span>
           <div
             v-if="item.description && expandedId !== item.id"
@@ -130,9 +138,9 @@ export default {
     notice: { type: String, default: '' },
     filter: { type: Function, default: null }, // T-059: (item) => show it?; null = show all
   },
-  emits: ['add', 'delete', 'schedule', 'update-description', 'reorder'], // reorder: the items in their new order (T-058)
+  emits: ['add', 'delete', 'schedule', 'update-description', 'reorder', 'open'], // reorder: the items in their new order (T-058); open: T-056
   data() {
-    return { newText: '', expandedId: null, draft: '' };
+    return { newText: '', expandedId: null, draft: '', dragging: false };
   },
   computed: {
     today() {
@@ -150,6 +158,13 @@ export default {
   },
   methods: {
     shortDateTime,
+    /** The row's text opens the task sheet (T-056), but not at the end of a drag of the row. */
+    openItem(item) {
+      if (!this.dragging) this.$emit('open', item);
+    },
+    onDragEnd() {
+      setTimeout(() => { this.dragging = false; }, 50);
+    },
     toggleExpanded(item) {
       if (this.expandedId === item.id) {
         this.commitDraft(item);
@@ -265,6 +280,21 @@ export default {
 .backlog-item { flex-wrap: wrap; }
 .backlog-item-main { flex: 1; min-width: 0; }
 .backlog-item-text { word-break: break-word; }
+/* the task's text opens it in the task sheet (T-056) */
+.backlog .backlog-item-text {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.backlog .backlog-item-text:hover { text-decoration: underline; }
+.backlog .backlog-item-text:focus-visible { outline: 0.125rem solid var(--color-focus); outline-offset: 0.125rem; }
+@media (pointer: coarse), (max-width: 768px) {
+  .backlog .backlog-item-text { min-height: var(--tap-target-min); }
+}
 .backlog-attempts { margin-left: 0.4rem; font-size: 0.72rem; opacity: 0.8; white-space: nowrap; }
 .backlog-item-description {
   margin-top: 0.15rem;

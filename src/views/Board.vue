@@ -49,6 +49,8 @@
             :filter="cardFilter"
             @move-to-backlog="moveCardToBacklog"
             @add="(status) => openAddSheet({ status })"
+            :openable="true"
+            @open="openDaySheet"
           />
         </div>
         <BacklogView
@@ -63,6 +65,7 @@
           @schedule="moveToDay"
           @update-description="updateDescription"
           @reorder="commitBacklog"
+          @open="openBacklogSheet"
         />
       </div>
     </div>
@@ -82,8 +85,9 @@
       :isOpen="sheet.open"
       :boardDate="currentDate"
       :defaults="sheet.defaults"
+      :task="sheet.task"
       :lists="boardListTitles"
-      :save="addTask"
+      :save="sheet.task ? saveEdit : addTask"
       @close="sheet.open = false"
     />
 
@@ -114,13 +118,13 @@ import {
 } from '../boardFilters.js';
 import './cssViews/Dashboard.css';
 import dayLists from '../mixins/dayLists.js';
-import { addDays, describeDate } from '../date.js';
+import { addDays, describeDate, getTodayDate, timeToMinutes } from '../date.js';
 import {
   loadLocalBacklog, loadBacklog, saveBacklog, newBacklogItem,
-  dayItemFromBacklog, addItemToLists, appendItemToDay, newDayTask, removeItemsFromDay,
+  dayItemFromBacklog, addItemToLists, appendItemToDay, newDayTask, removeItemsFromDay, appendItemsToDay,
 } from '../backlog.js';
-import { KANBAN_COLUMNS } from '@/components/KanbanComponents/KanbanBoard.vue';
-import { setDescription } from '../taskMeta.js';
+import { KANBAN_COLUMNS, itemStatus } from '@/components/KanbanComponents/KanbanBoard.vue';
+import { setDescription, touch, setComplete, leaveDay, metaLine, repeatLabel } from '../taskMeta.js';
 
 const VIEW_STORAGE_KEY = 'board:view';
 const VIEWS = [
@@ -146,7 +150,7 @@ export default {
       error: '',
       notice: '',
       pendingDelete: null,
-      sheet: { open: false, defaults: {} }, // the "Add task" sheet (T-055)
+      sheet: { open: false, defaults: {}, task: null }, // the task sheet: add (T-055) or edit (T-056)
       highlightId: null, // a card just added to the board's day
       fabLift: 0,        // px from the bottom for the + button while toasts are shown
       filters: loadFilters(), // T-059: search + quick filters, per tab (sessionStorage)
@@ -248,7 +252,123 @@ export default {
       this.sheet = {
         open: true,
         defaults: { where: this.view === 'backlog' ? 'backlog' : 'day', status, date: this.currentDate },
+        task: null,
       };
+    },
+    /** T-056: open a card of the board's day in the sheet, to see and edit everything about it. */
+    openDaySheet(itemId) {
+      const found = this.findDayItem(itemId);
+      if (!found) return;
+      const { item } = found;
+      const list = this.dailyLists[found.listIndex] || {};
+      const start = item.scheduledStartTime || item.scheduledTime || null;
+      const span = timeToMinutes(item.scheduledEndTime) - timeToMinutes(start);
+      this.sheet = {
+        open: true,
+        defaults: { where: 'day', status: itemStatus(item), date: this.currentDate },
+        task: {
+          kind: 'day',
+          id: itemId,
+          text: item.textString || '',
+          description: item.description || '',
+          listTitle: list.title || '',
+          startTime: start,
+          endTime: item.scheduledEndTime || null,
+          estimate: Number(item.taskTimeEstimate) > 0 ? item.taskTimeEstimate : (span > 0 ? span : ''),
+          meta: metaLine(item),
+          repeats: item.recurringTaskId ? (repeatLabel(item.recurringFrequency) || 'on a schedule') : '',
+        },
+      };
+    },
+    /** T-056: a backlog row's text opens it: title, description, or schedule it on a day. */
+    openBacklogSheet(item) {
+      this.sheet = {
+        open: true,
+        defaults: { where: 'backlog', status: 'todo', date: this.currentDate },
+        task: {
+          kind: 'backlog', id: item.id, text: item.textString || '', description: item.description || '', meta: metaLine(item),
+        },
+      };
+    },
+    /** TaskSheet's save in edit mode. Throws (with `userMessage`) if nothing could be changed. */
+    async saveEdit(t) {
+      this.error = '';
+      this.notice = '';
+      if (t.kind === 'backlog') await this.saveBacklogEdit(t);
+      else await this.saveDayEdit(t);
+      this.sheet.open = false;
+      return null;
+    },
+    async saveDayEdit(t) {
+      const found = this.findDayItem(t.id);
+      if (!found) throw this.sheetError("This task isn't on this day any more.");
+      const before = found.item;
+      const next = { ...before, textString: t.text };
+      setDescription(next, t.description);
+      if (timeToMinutes(t.startTime) !== null) {
+        next.scheduledStartTime = t.startTime;
+        next.scheduledTime = t.startTime;
+      }
+      if (timeToMinutes(t.endTime) !== null) next.scheduledEndTime = t.endTime;
+      if (Number(t.estimate) > 0) next.taskTimeEstimate = Math.round(Number(t.estimate));
+      next.status = t.status;
+      setComplete(next, t.status === 'done', { date: before.scheduledDate || this.currentDate }); // like moveCard
+      touch(next);
+      const list = this.dailyLists[found.listIndex] || {};
+
+      if (t.date && t.date !== this.currentDate) {
+        // another day: add it there first (loaded, never overwritten); only then take it off this day
+        const moved = { ...leaveDay(next, this.currentDate, getTodayDate()), scheduledDate: t.date };
+        delete moved.boardRank; // its place on this day's board means nothing on the other day (T-058)
+        try {
+          await appendItemsToDay(t.date, [{ item: moved, into: { title: list.title, color: list.color } }], this.isAuthenticated);
+        } catch (e) {
+          console.warn('Failed to move a task to another day:', e);
+          throw this.sheetError(`Couldn't move '${t.text}' to ${this.dayLabel(t.date)} (the day couldn't be loaded or saved). Nothing was changed.`);
+        }
+        this.removeDayItems([t.id]);
+        this.notice = `Moved '${t.text}' to ${this.dayLabel(t.date)}.`;
+        return;
+      }
+      let lists = this.dailyLists.map((l, li) => (li !== found.listIndex ? l : {
+        ...l, items: l.items.map((i, ii) => (ii === found.itemIndex ? next : i)),
+      }));
+      if (t.listTitle && t.listTitle !== list.title) {
+        delete next.color; // it takes the colour of its new list
+        lists = addItemToLists(lists, next, { title: t.listTitle });
+      }
+      this.dailyLists = lists; // saved by the dayLists watcher
+    },
+    async saveBacklogEdit(t) {
+      const item = this.backlog.items.find((i) => i.id === t.id);
+      if (!item) throw this.sheetError("This task isn't in the backlog any more.");
+      const next = { ...item, textString: t.text };
+      setDescription(next, t.description);
+      touch(next);
+      if (t.where !== 'day') {
+        await this.commitBacklog(this.backlog.items.map((i) => (i.id === t.id ? next : i)));
+        return;
+      }
+      // Day: schedule it, like "Today" / "This week…"
+      const dayItem = dayItemFromBacklog(next, t.date);
+      if (t.date === this.currentDate) await this.dayLoad;
+      if (t.date === this.currentDate) {
+        this.dailyLists = addItemToLists(this.dailyLists, dayItem);
+      } else {
+        try {
+          await appendItemToDay(t.date, dayItem, this.isAuthenticated);
+        } catch (e) {
+          console.warn('Failed to schedule a backlog task:', e);
+          throw this.sheetError(`Couldn't add '${t.text}' to ${this.dayLabel(t.date)} (the day couldn't be loaded or saved). It's still in the backlog.`);
+        }
+      }
+      await this.commitBacklog(this.backlog.items.filter((i) => i.id !== t.id));
+      this.notice = `Moved '${t.text}' to ${this.dayLabel(t.date)}.`;
+    },
+    sheetError(message) {
+      const err = new Error(message);
+      err.userMessage = message;
+      return err;
     },
     dayLabel(date) {
       const d = describeDate(date);
@@ -266,7 +386,7 @@ export default {
       if (task.where === 'backlog') {
         const item = newBacklogItem(task.text);
         setDescription(item, task.description);
-        await this.commitBacklog([...this.backlog.items, item]);
+        await this.commitBacklog([item, ...this.backlog.items]); // new tasks go on top (T-058)
         result = {
           message: `Added '${item.textString}' to the backlog`,
           undo: () => this.commitBacklog(this.backlog.items.filter((i) => i.id !== item.id)),

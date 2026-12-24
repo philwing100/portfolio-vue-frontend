@@ -148,3 +148,19 @@ export function shortDateTime(iso) {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return `${d.getDate()} ${months[d.getMonth()]} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
+
+/** "Created 9 Dec 14:05 · Done 9 Dec 15:00 · Missed 2×" (the item editor and the board's task sheet). */
+export function metaLine(item) {
+  if (!item) return '';
+  const parts = [];
+  if (item.createdAt) parts.push(`Created ${shortDateTime(item.createdAt)}`);
+  if (item.complete && item.completedAt) parts.push(`Done ${shortDateTime(item.completedAt)}`);
+  const missed = attemptsLabel(item);
+  if (missed) parts.push(missed);
+  return parts.join(' · ');
+}
+
+/** How often a recurring rule type repeats, in words ('daily', 'every few days'), or ''. */
+export function repeatLabel(type) {
+  return { daily: 'daily', weekly: 'weekly', monthly: 'monthly', interval: 'every few days' }[type] || '';
+}
