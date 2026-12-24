@@ -380,12 +380,20 @@ export default {
       this.$emit('add', text);
       this.newText = '';
     },
-    /** Alt+Up / Alt+Down on a focused row: move it one place within its section; focus stays on it. */
+    /**
+     * Alt+Up / Alt+Down on a focused row: move it past its nearest visible neighbour within its section;
+     * focus stays on it. With a filter on (T-059), rows it hides are skipped, so the task never swaps
+     * with an invisible row (T-077); hidden rows keep their order relative to each other.
+     */
     nudge(section, index, delta) {
-      const target = index + delta;
-      if (target < 0 || target >= section.items.length) return;
+      const shown = (item) => !this.filter || this.filter(item);
+      let neighbour = index + delta;
+      while (neighbour >= 0 && neighbour < section.items.length && !shown(section.items[neighbour])) neighbour += delta;
+      if (neighbour < 0 || neighbour >= section.items.length) return;
       const item = section.items[index];
-      this.$emit('plan', [item.id], section.id, target);
+      // planItems' index counts the section without the moving row: `neighbour` lands it just before the
+      // neighbour going up, and just after it going down
+      this.$emit('plan', [item.id], section.id, neighbour);
       this.focusRow(item.id);
     },
     focusRow(id) {

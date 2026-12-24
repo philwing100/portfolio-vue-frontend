@@ -240,6 +240,36 @@ test.describe('backlog', () => {
     await expect.poll(() => savedOrder(mockApi)).toEqual(['Brand new', 'Oldest', 'Middle', 'Newest']);
   });
 
+  test('with a filter on, Alt+Up / Alt+Down move past the visible neighbour, not a hidden row (T-077)', async ({ page, mockApi }) => {
+    const visibleRows = (p) => p.locator('[data-testid="backlog-item"]:visible');
+    const search = page.getByRole('searchbox', { name: 'Search tasks' });
+    await openBoard(page, 'backlog');
+    await expect(rows(page)).toHaveText([/Newest/, /Middle/, /Oldest/]);
+    if (!(await search.isVisible())) await page.getByTestId('filter-search-toggle').click();
+    await search.fill('est'); // Newest and Oldest; Middle is hidden between them
+    await expect(visibleRows(page)).toHaveText([/Newest/, /Oldest/]);
+
+    await row(page, 'Newest').focus();
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(visibleRows(page)).toHaveText([/Oldest/, /Newest/]);
+    await expect(row(page, 'Newest')).toBeFocused();
+    // the hidden row keeps its place relative to the others
+    await expect.poll(() => savedOrder(mockApi)).toEqual(['Middle', 'Oldest', 'Newest']);
+
+    await page.keyboard.press('Alt+ArrowUp');
+    await expect(visibleRows(page)).toHaveText([/Newest/, /Oldest/]);
+    await expect.poll(() => savedOrder(mockApi)).toEqual(['Middle', 'Newest', 'Oldest']);
+    // top of the visible rows: only a hidden row above, so nothing moves
+    await page.keyboard.press('Alt+ArrowUp');
+    await expect(row(page, 'Newest')).toBeFocused();
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.keyboard.press('Alt+ArrowDown'); // bottom already
+    await expect.poll(() => savedOrder(mockApi)).toEqual(['Middle', 'Oldest', 'Newest']);
+
+    await search.fill('');
+    await expect(rows(page)).toHaveText([/Middle/, /Oldest/, /Newest/]);
+  });
+
   test('the backlog can be reordered by dragging', async ({ page, mockApi, isMobile }) => {
     test.skip(isMobile, 'mouse drag on desktop; phones: long press');
     await openBoard(page, 'backlog');

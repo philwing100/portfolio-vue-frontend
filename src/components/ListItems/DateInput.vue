@@ -1,37 +1,51 @@
 <template>
-  <div class="date-picker">
+  <div class="date-picker" @focusout="onFocusOut">
     <div class="input-wrapper">
-      <input type="text" v-model="formattedDate" @click="showCalendar(formattedDate)" class="date-input" readonly
+      <input ref="input" type="text" v-model="formattedDate" @click="showCalendar(formattedDate)" class="date-input" readonly
         :aria-label="ariaLabel"
-        @keydown.enter.prevent="showCalendar(formattedDate)" @keydown.space.prevent="showCalendar(formattedDate)"/>
-      <span class="dropdown-arrow">&#9660;</span>
+        aria-haspopup="dialog"
+        @keydown="onInputKeydown"/>
+      <span class="dropdown-arrow" aria-hidden="true">&#9660;</span>
     </div>
-    <div v-if="isCalendarVisible" class="calendar">
+    <!-- T-077: keyboard calendar (WAI-ARIA date picker grid): arrows move a day / a week, PageUp/PageDown a
+         month (with Shift a year), Home/End the start/end of the week, Enter/Space picks, Escape closes. -->
+    <div v-if="isCalendarVisible" class="calendar" role="dialog" :aria-label="`Choose ${ariaLabel.toLowerCase()}`" @keydown="onCalendarKeydown">
       <div class="calendar-header">
         <button type="button" class="calendar-nav-btn" aria-label="Previous month" title="Previous month" @click="prevMonth">&lt;</button>
         <div class="month-year-display">
-          <span>{{ monthNames[currentMonth] }}</span>
-          <Dropdown 
-            :options="yearOptions" 
-            v-model="currentYear" 
+          <span aria-live="polite">{{ monthNames[currentMonth] }}</span>
+          <Dropdown
+            :options="yearOptions"
+            v-model="currentYear"
+            aria-label="Year"
             @update:modelValue="onYearChange"
             class="year-dropdown"
           />
         </div>
         <button type="button" class="calendar-nav-btn" aria-label="Next month" title="Next month" @click="nextMonth">&gt;</button>
       </div>
-      <div class="calendar-grid">
-        <div class="day" v-for="(day, index) in weekDays" :key="index">{{ day }}</div>
-        <div
-          v-for="date in displayedDates"
-          :key="date.dateString"
-          class="day"
-          :class="{ 'hover': date.isHover, 'selected': date.isSelected }"
-          @mouseover="hoverDate(date.dateString)"
-          @mouseleave="clearHover"
-          @click="handleDateClick(date.dateString)"
-        >
-          {{ date.day }}
+      <div ref="grid" class="calendar-grid" role="grid" :aria-label="`${monthNames[currentMonth]} ${currentYear}`">
+        <div class="calendar-row" role="row">
+          <div class="day weekday" role="columnheader" v-for="(day, index) in weekDays" :key="index" :aria-label="weekDayNames[index]">{{ day }}</div>
+        </div>
+        <div v-for="(week, w) in displayedWeeks" :key="w" class="calendar-row" role="row">
+          <div
+            v-for="(date, d) in week"
+            :key="date.dateString || `blank-${w}-${d}`"
+            class="day"
+            :class="{ 'hover': date.isHover, 'selected': date.isSelected, 'today': date.isToday, 'blank': !date.dateString }"
+            role="gridcell"
+            :data-date="date.dateString || null"
+            :tabindex="date.dateString ? (date.dateString === tabbableDate ? 0 : -1) : null"
+            :aria-selected="date.dateString ? (date.isSelected ? 'true' : 'false') : null"
+            :aria-current="date.isToday ? 'date' : null"
+            :aria-label="date.dateString ? date.label : null"
+            @mouseover="date.dateString && hoverDate(date.dateString)"
+            @mouseleave="clearHover"
+            @click="date.dateString && handleDateClick(date.dateString)"
+          >
+            {{ date.day }}
+          </div>
         </div>
       </div>
     </div>
@@ -40,6 +54,18 @@
 
 <script>
 import Dropdown from '@/components/GeneralComponents/Dropdown.vue';
+
+const FIRST_YEAR = 1930;
+const YEARS_AHEAD = 10; // T-077: plan dates up to 10 years ahead (it stopped at the current year)
+
+const pad = (n) => String(n).padStart(2, '0');
+/** Local YYYY-MM-DD of a Date. */
+const toYmd = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+/** Local Date (midnight) of a YYYY-MM-DD string, or null. */
+const fromYmd = (ymd) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd || '');
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+};
 
 export default {
   components: {
@@ -63,6 +89,7 @@ export default {
       currentMonth: new Date().getMonth(),
       selectedDate: this.modelValue,
       hoveredDate: null,
+      focusedDate: null, // the day the keyboard is on (T-077)
       lastSelectedBeforeOpen: null, // Track last selected date before opening picker
     };
   },
@@ -79,13 +106,24 @@ export default {
     weekDays() {
       return ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
     },
+    weekDayNames() {
+      return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    },
     yearOptions() {
-      const currentYear = new Date().getFullYear();
-      const years = [];
-      for (let year = currentYear; year >= 1930; year--) {
-        years.push(year);
+      // newest first; always includes the year on screen and the selected one
+      const selected = fromYmd(this.selectedDate);
+      const years = [new Date().getFullYear() + YEARS_AHEAD, this.currentYear];
+      if (selected) years.push(selected.getFullYear());
+      const last = Math.max(...years);
+      const first = Math.min(FIRST_YEAR, ...years);
+      const out = [];
+      for (let year = last; year >= first; year--) {
+        out.push(year);
       }
-      return years;
+      return out;
+    },
+    todayYmd() {
+      return toYmd(new Date());
     },
     displayedDates() {
       const dates = [];
@@ -100,21 +138,36 @@ export default {
       // Fill in the days of the month
       for (let day = 1; day <= lastDayOfMonth.getDate(); day++) {
         const date = new Date(this.currentYear, this.currentMonth, day);
-
         // Format date as YYYY-MM-DD in local time, without timezone offset
-        const dateString = date.getFullYear() +
-          '-' + String(date.getMonth() + 1).padStart(2, '0') +
-          '-' + String(date.getDate()).padStart(2, '0');
+        const dateString = toYmd(date);
 
         dates.push({
           day,
           dateString,
+          label: date.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
           isSelected: dateString === this.selectedDate,
           isHover: dateString === this.hoveredDate,
+          isToday: dateString === this.todayYmd,
         });
       }
 
+      // complete the last week
+      while (dates.length % 7) dates.push({ day: '', dateString: '' });
       return dates;
+    },
+    displayedWeeks() {
+      const weeks = [];
+      for (let i = 0; i < this.displayedDates.length; i += 7) weeks.push(this.displayedDates.slice(i, i + 7));
+      return weeks;
+    },
+    /** The one day of the shown month that Tab reaches: the keyboard's day, else the selected day, today, the 1st. */
+    tabbableDate() {
+      const prefix = `${this.currentYear}-${pad(this.currentMonth + 1)}-`;
+      const inMonth = (ymd) => typeof ymd === 'string' && ymd.startsWith(prefix);
+      if (inMonth(this.focusedDate)) return this.focusedDate;
+      if (inMonth(this.selectedDate)) return this.selectedDate;
+      if (inMonth(this.todayYmd)) return this.todayYmd;
+      return `${prefix}01`;
     },
   },
   methods: {
@@ -122,10 +175,11 @@ export default {
       const options = { year: 'numeric', month: 'short', day: 'numeric' };
       return date ? new Date(date).toLocaleDateString(undefined, options) : '';
     },
-    showCalendar(dateString) {
+    showCalendar() {
       if(!this.isCalendarVisible){
         this.lastSelectedBeforeOpen = this.selectedDate; // Save current selection
-      this.isCalendarVisible = true;
+        this.focusedDate = null;
+        this.isCalendarVisible = true;
       } else{
         // If clicking the already selected date, close and revert
         this.selectedDate = this.lastSelectedBeforeOpen;
@@ -134,6 +188,96 @@ export default {
         this.$emit('update:modelValue', this.selectedDate);
       }
 
+    },
+    /** Open the calendar from the keyboard and put focus on its day. */
+    openWithKeyboard() {
+      if (!this.isCalendarVisible) this.showCalendar();
+      this.focusDay(this.tabbableDate);
+    },
+    /** Close without choosing; focus goes back to the field when `returnFocus`. */
+    closeCalendar(returnFocus) {
+      this.hoveredDate = null;
+      this.focusedDate = null;
+      this.isCalendarVisible = false;
+      if (returnFocus && this.$refs.input) this.$refs.input.focus();
+    },
+    onInputKeydown(event) {
+      const { key } = event;
+      if (key === 'Enter' || key === ' ') {
+        event.preventDefault();
+        if (this.isCalendarVisible) this.showCalendar(); // toggles it closed, as a click does
+        else this.openWithKeyboard();
+      } else if (key === 'ArrowDown' || key === 'ArrowUp') {
+        event.preventDefault();
+        this.openWithKeyboard();
+      }
+    },
+    // One keydown handler for the whole calendar (nested Vue handlers of one event are skipped when the
+    // clock is frozen, as in tests with page.clock.setFixedTime).
+    onCalendarKeydown(event) {
+      if (event.key === 'Escape') {
+        // stop here so a sheet or dialog around the picker stays open (dialog.js rule)
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeCalendar(true);
+        return;
+      }
+      const day = event.target && event.target.closest && event.target.closest('[role="gridcell"][data-date]');
+      if (day) this.onDayKeydown(event, day.getAttribute('data-date'));
+    },
+    /** Keys on the focused day `ymd`. */
+    onDayKeydown(event, ymd) {
+      const from = fromYmd(ymd);
+      if (!from) return;
+      let next = null;
+      switch (event.key) {
+        case 'ArrowLeft': next = this.shiftDays(from, -1); break;
+        case 'ArrowRight': next = this.shiftDays(from, 1); break;
+        case 'ArrowUp': next = this.shiftDays(from, -7); break;
+        case 'ArrowDown': next = this.shiftDays(from, 7); break;
+        case 'Home': next = this.shiftDays(from, -from.getDay()); break;
+        case 'End': next = this.shiftDays(from, 6 - from.getDay()); break;
+        case 'PageUp': next = this.shiftMonths(from, event.shiftKey ? -12 : -1); break;
+        case 'PageDown': next = this.shiftMonths(from, event.shiftKey ? 12 : 1); break;
+        case 'Enter':
+        case ' ':
+          event.preventDefault();
+          event.stopPropagation(); // a form around it must not submit
+          this.handleDateClick(toYmd(from));
+          return;
+        default:
+          return;
+      }
+      event.preventDefault();
+      if (next.getFullYear() < FIRST_YEAR) return;
+      this.focusDay(toYmd(next));
+    },
+    shiftDays(date, days) {
+      return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+    },
+    shiftMonths(date, months) {
+      const target = new Date(date.getFullYear(), date.getMonth() + months, 1);
+      const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+      target.setDate(Math.min(date.getDate(), lastDay));
+      return target;
+    },
+    /** Show `ymd`'s month and move focus onto that day. */
+    focusDay(ymd) {
+      const date = fromYmd(ymd);
+      if (!date) return;
+      this.focusedDate = ymd;
+      this.currentYear = date.getFullYear();
+      this.currentMonth = date.getMonth();
+      this.$nextTick(() => {
+        const cell = this.$refs.grid && this.$refs.grid.querySelector(`[data-date="${ymd}"]`);
+        if (cell) cell.focus();
+      });
+    },
+    onFocusOut(event) {
+      // Tab out of the picker closes the calendar (nothing chosen)
+      if (this.isCalendarVisible && event.relatedTarget && !this.$el.contains(event.relatedTarget)) {
+        this.closeCalendar(false);
+      }
     },
     hoverDate(dateString) {
       this.hoveredDate = dateString;
@@ -145,18 +289,22 @@ export default {
       if (dateString === this.selectedDate && this.isCalendarVisible) {
         // If clicking the already selected date, close and revert
         this.selectedDate = this.lastSelectedBeforeOpen;
-        this.hoveredDate = null;
-        this.isCalendarVisible = false;
+        this.closeCalendar(this.calendarHasFocus());
         this.$emit('update:modelValue', this.selectedDate);
       } else {
         this.selectDate(dateString);
       }
     },
     selectDate(dateString) {
+      const refocus = this.calendarHasFocus();
       this.selectedDate = dateString;
-      this.hoveredDate = null;
-      this.isCalendarVisible = false;
+      this.closeCalendar(refocus);
       this.$emit('update:modelValue', this.selectedDate);
+    },
+    /** Focus is inside the open calendar (then it goes back to the field when the calendar closes). */
+    calendarHasFocus() {
+      const calendar = this.$el.querySelector('.calendar');
+      return !!calendar && calendar.contains(document.activeElement);
     },
     prevMonth() {
       if (this.currentMonth === 0) {
@@ -175,11 +323,7 @@ export default {
       }
     },
     getCurrentDate() {
-      const today = new Date();
-      const year = today.getFullYear();
-      const month = String(today.getMonth() + 1).padStart(2, '0');
-      const day = String(today.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
+      return toYmd(new Date());
     },
     incrementDate(dateString) {
       let date;
@@ -298,6 +442,12 @@ export default {
 }
 
 .calendar-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.calendar-row {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 2px;
@@ -311,12 +461,26 @@ export default {
   min-height: 5%;
 }
 
+.day.weekday,
+.day.blank {
+  cursor: default;
+}
+
 .day.hover {
   background-color: var(--accentColor);
+}
+
+.day.today {
+  text-decoration: underline;
 }
 
 .day.selected {
   background-color: var(--accentColor);
   color: var(--primaryColor);
+}
+
+.day[tabindex]:focus-visible {
+  outline: 0.125rem solid var(--color-focus);
+  outline-offset: -0.125rem;
 }
 </style>

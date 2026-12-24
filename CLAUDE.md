@@ -287,7 +287,7 @@ Two views (switch top right, remembered in `board:view`):
   search box when focus isn't in a text field. Rules and storage in `src/boardFilters.js`; the state is kept per tab in
   sessionStorage `board:filters` (survives day/view changes and a reload). `KanbanBoard` and `BacklogView` take a
   `filter` predicate: columns show "matching / total" and "No matching tasks"; the backlog hides rows with `v-show`
-  (order and drag indexes untouched). Filtering never writes data; ◀ ▶ and drag still work on filtered cards.
+  (order and drag indexes untouched; Alt+↑/↓ move past the nearest visible row, T-077). Filtering never writes data; ◀ ▶ and drag still work on filtered cards.
   Phones: one row (search button that opens the field, the List menu, chips scrolling sideways). The page is a flex
   column so the bar's height comes out of the board. Spec: `e2e/board-filters.spec.js`.
 - Board cards are keyed by `itemId`, show the description (3 lines) and missed attempts (↻N), the ◀ ▶ move
