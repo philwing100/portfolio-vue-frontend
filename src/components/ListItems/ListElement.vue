@@ -187,6 +187,7 @@ import { mapState } from 'vuex';
 import { debounce } from 'lodash';
 import ContextMenu from '../ContextMenu.vue';
 import { upsertRule, loadRules, saveRules, recordCreated, weekdayBit } from '../../recurring.js';
+import { showToast, dismissToast } from '../../toast.js';
 
 const debouncedEmitLists = debounce((emitFn) => {
   emitFn();
@@ -238,9 +239,14 @@ export default {
       lastEmitted: null, // JSON of the lists this component last emitted (T-008)
       editingListIndex: null,
       pomodoroChannel: null,
+      undoToastIds: [], // T-034: this list's "deleted · Undo" toasts still on screen
     };
   },
   watch: {
+    // T-034: a delete's Undo belongs to the day it was made on; changing day lets it stand
+    initialDate(newDate, oldDate) {
+      if (newDate !== oldDate) this.dropUndoToasts();
+    },
     modelValue: {
       handler(newValue) {
         // Ignore only the echo of our own emit. (A one-shot "internal update" flag used to
@@ -337,6 +343,7 @@ export default {
     }
   },
   unmounted() {
+    this.dropUndoToasts(); // leaving the page lets the deletes stand (T-034)
     if (this.editingIndex !== null) {
       this.saveEditor(this.editingIndex);
     }
@@ -526,7 +533,7 @@ export default {
       if (this.lists.length === 1) {
         return;
       }
-      this.lists.splice(index, 1);
+      const [removed] = this.lists.splice(index, 1);
       if (this.currentListIndex >= this.lists.length) {
         this.currentListIndex = this.lists.length - 1;
       }
@@ -535,6 +542,68 @@ export default {
       });
       this.selectedItemIndex = 0;
       this.emitLists();
+      if (removed) {
+        const snapshot = JSON.parse(JSON.stringify(removed));
+        const count = (snapshot.items || []).filter((i) => i && String(i.textString || '').trim()).length;
+        this.offerUndo(
+          `List "${snapshot.title}" deleted (${count} task${count === 1 ? '' : 's'})`,
+          () => this.restoreList(snapshot, index),
+        );
+      }
+    },
+
+    // ── T-034: undo for deletes ─────────────────────────────────────────
+    /** Show "<message> · Undo"; `restore` runs only if the same day is still shown. */
+    offerUndo(message, restore) {
+      const date = this.initialDate;
+      const id = showToast({
+        message,
+        actionLabel: 'Undo',
+        onAction: () => {
+          if (this.initialDate !== date) return; // never write one day's item into another day
+          restore();
+        },
+        onClose: () => { this.undoToastIds = this.undoToastIds.filter((x) => x !== id); },
+      });
+      this.undoToastIds.push(id);
+    },
+    dropUndoToasts() {
+      [...this.undoToastIds].forEach((id) => dismissToast(id));
+      this.undoToastIds = [];
+    },
+    /** Put a deleted list back at its old place, with its items and colour, and show it. */
+    restoreList(list, index) {
+      if (this.editingIndex !== null) this.saveEditor(this.editingIndex);
+      const at = Math.max(0, Math.min(index, this.lists.length));
+      this.lists.splice(at, 0, list);
+      this.lists.forEach((l, i) => { l.visible = (i === at); });
+      this.currentListIndex = at;
+      this.selectedItemIndex = 0;
+      this.emitLists();
+    },
+    /**
+     * Put a deleted task back: same object (id, fields, metadata) at its old position in its list.
+     * `placeholderId` is the blank row added when the list became empty; it goes again.
+     */
+    restoreItem(item, { listIndex, listTitle, index, placeholderId }) {
+      let li = listIndex;
+      if (!this.lists[li] || this.lists[li].title !== listTitle) li = this.lists.findIndex((l) => l.title === listTitle);
+      if (li === -1) return false;
+      if (this.editingIndex !== null) this.saveEditor(this.editingIndex);
+      const list = this.lists[li];
+      if (!Array.isArray(list.items)) list.items = [];
+      const items = list.items;
+      if (item.itemId && items.some((i) => i && i.itemId === item.itemId)) return false;
+      if (placeholderId) {
+        const p = items.findIndex((i) => i && i.itemId === placeholderId && !String(i.textString || '').trim());
+        if (p !== -1) items.splice(p, 1);
+      }
+      const at = Math.max(0, Math.min(index, items.length));
+      items.splice(at, 0, item);
+      if (this.currentListIndex !== li) this.switchList(li);
+      this.selectedItemIndex = at;
+      this.emitLists(); // the normal save path: the parent persists the emitted lists
+      return true;
     },
     
     updateListTitle(index, event) {
@@ -1156,16 +1225,29 @@ export default {
     },
 
     deleteItem(index) {
-      this.currentItems.splice(index, 1);
+      const listIndex = this.currentListIndex;
+      const listTitle = this.currentList.title;
+      const [removed] = this.currentItems.splice(index, 1);
       this.closeEditor();
+      // Hand the delete to the parent now, not only after the debounce below: changing day right
+      // after a delete (when Undo is dropped) must not lose it (T-034).
+      this.emitLists();
       const newIndex = Math.max(0, index - 1);
+      const undo = { listIndex, listTitle, index, placeholderId: null };
       this.$nextTick(() => {
         if (this.currentItems.length === 0) {
-          this.currentItems.push(this.createNewItem(''));
+          const blank = this.createNewItem('');
+          undo.placeholderId = blank.itemId;
+          this.currentItems.push(blank);
         }
         this.focusEditable(newIndex);
         this.saveList();
       });
+      // T-034: "Task deleted · Undo" (not for blank rows)
+      if (removed && String(removed.textString || '').trim()) {
+        const snapshot = JSON.parse(JSON.stringify(removed));
+        this.offerUndo('Task deleted', () => this.restoreItem(snapshot, undo));
+      }
     },
 
     saveEditor(index) {
