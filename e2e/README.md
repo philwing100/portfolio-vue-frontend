@@ -43,6 +43,11 @@ Data backup (T-035): `e2e/data-export.spec.js`. `mock-api.js` answers `GET /expo
 and the fake's habits (T-036 `mockApi.setStreaks`) by default (`mockApi.exportBody()`); override with `mockApi.on('GET', '/export', ...)`. Read a download with
 `page.waitForEvent('download')` + `download.path()`.
 
+Page scrolling (T-040): `e2e/page-scroll.spec.js` opens every route (logged in and out where it matters) with long
+data from `e2e/support/long-pages.js` (`seedDevice(page)`: 24 decks, a 40-card deck, 12 habits, a 30-task day;
+`fakeLongStudyApi(mockApi)` for logged-in decks) and checks the end of each page can be scrolled fully into view.
+Add a row to its `ROUTES` table for every new page.
+
 ## Mobile layout check (T-025)
 
 The `mobile` project (Pixel 7, 412 x 915) proves things *work* on a phone; `expectFitsMobile`
@@ -74,7 +79,7 @@ It fails with a list of offending elements (kind, a short selector path and text
 |---|---|---|
 | `page-width` | `document.documentElement.scrollWidth` is wider than the screen | none |
 | `overflow` | a visible, non-`position: fixed` element's right (or left) edge is past the screen, including content cut off by an `overflow: hidden` parent. Only the outermost offender is listed. Content that is entirely off-canvas (fully clipped, e.g. a hidden carousel slide) is ignored | `allow` |
-| `cut-off` | content ends more than 2 px below the screen and can't be scrolled to: the window can't scroll (html/body are `overflow: hidden`, set by `Dashboard.css`) and no ancestor is a scroll container (e.g. a page sized `100vh` under the 52 px mobile top bar; use `calc(100vh - var(--app-topbar-height, 0px))`). Only the outermost offender is listed | `allow` |
+| `cut-off` | content ends more than 2 px below the screen and can't be scrolled to: no ancestor is a scroll container, and either the window can't scroll (html/body `overflow: hidden`) or an `overflow: hidden` box clips it at the screen's edge (e.g. a fixed-height page, `.app-content--fixed`). Pages scroll in `.app-content` (CLAUDE.md, Layout; T-040). Only the outermost offender is listed | `allow` |
 | `tap-target` | a visible `a[href]`, `button`, `input`, `select`, `textarea`, `summary` or `[role=button/link/tab/checkbox/switch/menuitem]` is smaller than **40 x 40 px** (an input's `<label>` counts toward its size; a target nested in another target is judged by the outer one) | `allowSmallTargets`; links inside a sentence (`display: inline` with other text in the parent, as in WCAG 2.5.8) are exempt automatically |
 | `text` | visible text is smaller than **12 px** (1 px visually-hidden text is ignored) | `allowSmallText` |
 
