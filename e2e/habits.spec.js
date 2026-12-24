@@ -86,7 +86,8 @@ test.describe('logged in', () => {
     await openStreaks(page, mockApi);
     await card(page, 'Read').click();
     await expect(streakOf(page, 'Read')).toHaveText('🔥 4');
-    expect(mockApi.streakCalls('incrementStreak')).toEqual([{ id: 11 }]);
+    // the count updates before the request is sent, so wait for the call to be recorded
+    await expect.poll(() => mockApi.streakCalls('incrementStreak')).toEqual([{ id: 11 }]);
 
     await card(page, 'Read').click(); // already done today: nothing happens
     await expect(streakOf(page, 'Read')).toHaveText('🔥 4');

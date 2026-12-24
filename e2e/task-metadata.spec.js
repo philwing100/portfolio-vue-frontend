@@ -286,8 +286,10 @@ test.describe('logged in', () => {
     // the day before was completed; reopening yesterday doesn't count it twice
     await page.locator('#previousDay').click();
     await expect.poll(() => savedStats(mockApi)['rule-gym']?.completedCount, { timeout: 6000 }).toBe(1);
-    await page.locator('#nextDay').click();
-    await page.locator('#nextDay').click();
+    // back to today: a fresh load, so the click can't land on the previous day's row
+    // while ">>" is still switching days (that made this test flaky under load)
+    await page.goto('/');
+    await expect(page.locator('.ListContainer')).toBeVisible();
     // completing today's instance
     await listRow(page, 'Gym').locator('.item-container > *').first().click();
     await expect.poll(() => savedStats(mockApi)['rule-gym']?.completedCount, { timeout: 6000 }).toBe(2);
