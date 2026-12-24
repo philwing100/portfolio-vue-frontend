@@ -40,6 +40,10 @@ backend: seed with `mockApi.setStreaks(rows)`, pin its date with `mockApi.streak
 Use `page.clock.install({ time })` there, not `setFixedTime`: with a frozen `Date.now` Vue 3 drops a click that bubbles
 from a child's own click handler to a parent handler (the add tile around `AddButton`).
 
+Data restore (T-042): `e2e/data-restore.spec.js` (both projects) picks files with `setInputFiles` on
+`data-restore-file`; `mock-api.js` answers `POST /import` (`?dryRun=1` plans, otherwise applies to the seeded lists and
+habits; `mockApi.importFailure = 500` fails the apply). `e2e/backup-unit.spec.js` (Node only) tests `src/backupFormat.js`.
+
 Data backup (T-035): `e2e/data-export.spec.js`. `mock-api.js` answers `GET /export` with the seeded lists
 and the fake's habits (T-036 `mockApi.setStreaks`) by default (`mockApi.exportBody()`); override with `mockApi.on('GET', '/export', ...)`. Read a download with
 `page.waitForEvent('download')` + `download.path()`.

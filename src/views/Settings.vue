@@ -24,7 +24,7 @@
     </div>
     <RecurringTasksSettings />
     <GoogleCalendarSettings />
-    <DataSettings />
+    <DataSettings @restored="onRestored" />
     <TestingSettings />
   </div>
 </template>
@@ -100,6 +100,17 @@ export default {
       document.documentElement.style.setProperty('--accentColor', this.tempColors.accent);
       // Skeleton for backend call
       this.sendColorsToBackend(this.tempColors);
+    },
+    // T-042: a restore that brought back siteColors applies them now, like Save would
+    onRestored({ keys }) {
+      if (!keys.includes('siteColors')) return;
+      const saved = JSON.parse(localStorage.getItem('siteColors') || 'null');
+      if (!saved) return;
+      this.tempColors = { ...saved };
+      this.initialColors = { ...saved };
+      document.documentElement.style.setProperty('--primaryColor', saved.primary);
+      document.documentElement.style.setProperty('--secondaryColor', saved.secondary);
+      document.documentElement.style.setProperty('--accentColor', saved.accent);
     },
     revertColors() {
       this.tempColors = { ...this.initialColors };

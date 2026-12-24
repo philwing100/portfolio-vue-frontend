@@ -7,38 +7,23 @@
 // `device.localStorage` is this browser's localStorage (day caches `dashboard-list-object:<date>`,
 // `backlog`, `recurring-tasks`, `study-data`, `siteColors`, ...), values JSON-parsed when they are
 // JSON. The login token and anything that looks like a credential are never included.
-// `format` + `version` let a later restore (follow-up ticket) validate the file.
+// `format` + `version` let a restore (T-042, below and backupFormat.js) validate the file.
 
 import { instance as axios } from './axios';
 import { getTodayDate } from './date.js';
 
-export const BACKUP_FORMAT = 'portfolio-backup';
-export const BACKUP_VERSION = 1;
-export const LAST_EXPORTED_KEY = 'backup:lastExportedAt';
-export const DAY_KEY_PREFIX = 'dashboard-list-object:';
+import {
+  BACKUP_FORMAT, BACKUP_VERSION, DAY_KEY_PREFIX, CONFLICT_KEY_PREFIX, LAST_EXPORTED_KEY, readDeviceData as readDevice, serverPart,
+} from './backupFormat.js';
 
-// Keys left out of device.localStorage: the session token (and anything credential-like) and our
-// own bookkeeping.
-const EXCLUDED_KEYS = new Set(['token', LAST_EXPORTED_KEY]);
-const SECRET_KEY_RE = /token|secret|password|credential/i;
-
-export const isExcludedKey = (key) => EXCLUDED_KEYS.has(key) || SECRET_KEY_RE.test(key);
-
-function parseMaybeJson(raw) {
-  try { return JSON.parse(raw); } catch (e) { return raw; }
-}
+// The format, validation and device-restore helpers live in backupFormat.js (no imports, so the Node
+// unit spec can load them); re-exported here for the existing callers.
+export {
+  BACKUP_FORMAT, BACKUP_VERSION, LAST_EXPORTED_KEY, DAY_KEY_PREFIX, isExcludedKey,
+} from './backupFormat.js';
 
 /** { localStorage: { key: value } } for every key this app keeps on this device, sorted by key. */
-export function readDeviceData(storage = window.localStorage) {
-  const keys = [];
-  for (let i = 0; i < storage.length; i += 1) {
-    const key = storage.key(i);
-    if (key != null && !isExcludedKey(key)) keys.push(key);
-  }
-  const out = {};
-  keys.sort().forEach((key) => { out[key] = parseMaybeJson(storage.getItem(key)); });
-  return { localStorage: out };
-}
+export const readDeviceData = (storage = window.localStorage) => readDevice(storage);
 
 /** Fetch the server half. Throws on any error, so a failed request never becomes a partial file. */
 export async function fetchServerBackup() {
@@ -111,4 +96,45 @@ export function getLastExportedAt(storage = window.localStorage) {
 
 export function setLastExportedAt(iso, storage = window.localStorage) {
   storage.setItem(LAST_EXPORTED_KEY, iso);
+}
+
+// ── restore (T-042) ────────────────────────────────────────────────────────
+/** POST /import?dryRun=1: what the server would add / skip / find different. Writes nothing. */
+export async function previewRestore(backup, policy = 'keep') {
+  const { data } = await axios.post('/import?dryRun=1', serverPart(backup, policy));
+  if (!data || !data.plan) throw new Error('Unexpected import response');
+  return data.plan;
+}
+
+/** POST /import: apply it (one transaction on the server). Returns { plan, applied }. */
+export async function applyRestore(backup, policy = 'keep') {
+  const { data } = await axios.post('/import', serverPart(backup, policy));
+  if (!data || !data.applied) throw new Error('Unexpected import response');
+  return data;
+}
+
+/**
+ * After a restore changed server data: drop this device's copies of it, so the pages load the
+ * restored rows. A day copy with edits not yet sent (synced: false, T-039) is left alone; the
+ * newer-wins load keeps those edits aside for "Use my version".
+ */
+export function clearRestoredCaches({ dates = [], pages = [] }, storage = window.localStorage) {
+  const cleared = [];
+  dates.forEach((date) => {
+    const key = `${DAY_KEY_PREFIX}${date}`;
+    const raw = storage.getItem(key);
+    if (raw == null) return;
+    let copy = null;
+    try { copy = JSON.parse(raw); } catch (e) { copy = null; }
+    if (copy && copy.synced === false) return;
+    storage.removeItem(key);
+    storage.removeItem(`${CONFLICT_KEY_PREFIX}${date}`);
+    cleared.push(key);
+  });
+  pages.forEach((page) => {
+    if (page === 'backlog' || page === 'recurring-tasks') {
+      if (storage.getItem(page) != null) { storage.removeItem(page); cleared.push(page); }
+    }
+  });
+  return cleared;
 }

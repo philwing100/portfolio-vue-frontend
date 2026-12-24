@@ -246,11 +246,87 @@ class MockApi {
     // ── data export (T-035): the seeded lists and the fake's habits ─────
     if (path === '/export' && method === 'GET') return json(200, this.exportBody());
 
+    // ── data restore (T-042): plan / apply against the seeded lists and habits ──
+    if (path === '/import' && method === 'POST') return this.handleImport(body, url, json);
+
     // ── streaks (stateful, T-036) / flashcards: empty but valid ─────────
     if (path === '/streaks') return this.handleStreaks(body, json);
     if (path.startsWith('/flashcards')) return json(200, { success: true, data: [] });
 
     return json(200, { success: true });
+  }
+
+  /**
+   * POST /import (T-042), like the backend's rules: lists by (page, date) are added / identical /
+   * conflict (kept, or replaced with policy 'replace'); habits by title (case-insensitive); flashcards
+   * are only counted (the fake has none). ?dryRun=1 writes nothing. Set `importFailure` to a status
+   * to make the apply fail.
+   */
+  handleImport(body, url, json) {
+    if (!body || body.format !== 'portfolio-backup') return json(400, { success: false, error: 'unsupported_backup', path: 'format' });
+    if (body.version !== 1) return json(400, { success: false, error: 'unsupported_backup', path: 'version' });
+    const dryRun = url.searchParams.get('dryRun') === '1';
+    const policy = body.policy?.lists === 'replace' ? 'replace' : 'keep';
+    if (!dryRun && this.importFailure) return json(this.importFailure, { success: false, error: 'Server error', message: 'Nothing was restored.' });
+    const norm = (v) => (Array.isArray(v) ? v.map(norm)
+      : v && typeof v === 'object' ? Object.keys(v).sort().reduce((o, k) => { o[k] = norm(v[k]); return o; }, {}) : v);
+    const same = (a, b) => JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+
+    const lists = { add: [], identical: [], conflict: [] };
+    (body.lists || []).filter((e) => e && e.parent_page).forEach((e) => {
+      const existing = this.getLists(e.date, e.parent_page);
+      if (existing === undefined) lists.add.push(e);
+      else if (same(existing, e.lists)) lists.identical.push(e);
+      else lists.conflict.push(e);
+    });
+    const titles = new Set(this.streaks.map((s) => String(s.title).toLowerCase()));
+    const streaksAdd = (body.streaks || []).filter((s) => {
+      const t = String(s.title).toLowerCase();
+      if (titles.has(t)) return false;
+      titles.add(t);
+      return true;
+    });
+    const fc = body.flashcards || {};
+    const count = (rows) => ({ add: (rows || []).length, identical: 0, conflict: 0 });
+    const isDay = (e) => e.parent_page === 'dashboard';
+    const plan = {
+      policy: { lists: policy },
+      lists: {
+        add: lists.add.length,
+        addDays: lists.add.filter(isDay).length,
+        identical: lists.identical.length,
+        conflict: lists.conflict.length,
+        conflictDates: lists.conflict.filter(isDay).map((e) => e.date).sort(),
+        conflictPages: [...new Set(lists.conflict.filter((e) => !isDay(e)).map((e) => e.parent_page))].sort(),
+      },
+      streaks: { add: streaksAdd.length, identical: (body.streaks || []).length - streaksAdd.length, conflict: 0 },
+      flashcards: { folders: count(fc.folders), sets: count(fc.sets), cards: count(fc.cards), remapped: 0, skippedCards: 0 },
+    };
+    if (dryRun) return json(200, { success: true, dryRun: true, plan });
+
+    const now = new Date().toISOString();
+    lists.add.forEach((e) => this.setLists(e.date, e.lists, e.parent_page, e.timestamp || now));
+    const replaced = policy === 'replace' ? lists.conflict : [];
+    replaced.forEach((e) => this.setLists(e.date, e.lists, e.parent_page, now));
+    streaksAdd.forEach((s) => {
+      this.streakSeq += 1;
+      // eslint-disable-next-line no-unused-vars
+      const { streak_id, user_id, ...fields } = s;
+      this.streaks.push({ current_streak: 0, highest_streak: 0, last_updated: null, ...fields, streak_id: this.streakSeq, user_id: this.user.id });
+    });
+    const applied = {
+      lists: {
+        added: lists.add.length, replaced: replaced.length, kept: lists.conflict.length - replaced.length, identical: lists.identical.length,
+        replacedDates: replaced.filter(isDay).map((e) => e.date).sort(),
+        replacedPages: [...new Set(replaced.filter((e) => !isDay(e)).map((e) => e.parent_page))].sort(),
+      },
+      streaks: { added: streaksAdd.length, kept: plan.streaks.identical },
+      flashcards: {
+        folders: { added: plan.flashcards.folders.add, kept: 0 }, sets: { added: plan.flashcards.sets.add, kept: 0 },
+        cards: { added: plan.flashcards.cards.add, kept: 0 }, remapped: 0, skippedCards: 0,
+      },
+    };
+    return json(200, { success: true, dryRun: false, plan, applied });
   }
 
   /** Default GET /export body: the seeded lists and habits (T-036's stateful /streaks rows, without user_id, like the
