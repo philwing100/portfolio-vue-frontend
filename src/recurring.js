@@ -335,11 +335,39 @@ export async function upsertRule(rule, isAuthenticated) {
   return { rule: saved, state: next };
 }
 
-export async function deleteRule(id, isAuthenticated) {
+/**
+ * Delete a rule and its stats (the ledger stays, so its existing instances aren't re-created).
+ * @returns {Promise<{ state, removed: { rule, index, stats } | null }>} `removed` is what
+ *   `restoreRule` needs to undo it (T-034)
+ */
+export async function removeRule(id, isAuthenticated) {
   const state = await loadRules(isAuthenticated);
+  const index = state.rules.findIndex((r) => r.id === id);
   const stats = { ...(state.stats || {}) };
+  const ruleStats = stats[id] || null;
   delete stats[id];
-  return saveRules({ ...state, rules: state.rules.filter((r) => r.id !== id), stats }, isAuthenticated);
+  const next = await saveRules({ ...state, rules: state.rules.filter((r) => r.id !== id), stats }, isAuthenticated);
+  return { state: next, removed: index === -1 ? null : { rule: state.rules[index], index, stats: ruleStats } };
+}
+
+export async function deleteRule(id, isAuthenticated) {
+  return (await removeRule(id, isAuthenticated)).state;
+}
+
+/**
+ * Undo `removeRule` (T-034): put the rule back unchanged (same id and fields) at its old place,
+ * with its stats. The ledger was kept, so days that already have its instance don't get another.
+ * Does nothing if a rule with that id exists again.
+ * @returns {Promise<object>} the (saved) state
+ */
+export async function restoreRule({ rule, index, stats } = {}, isAuthenticated) {
+  const state = await loadRules(isAuthenticated);
+  if (!rule || !rule.id || state.rules.some((r) => r.id === rule.id)) return state;
+  const rules = [...state.rules];
+  rules.splice(Math.max(0, Math.min(Number.isInteger(index) ? index : rules.length, rules.length)), 0, rule);
+  const nextStats = { ...(state.stats || {}) };
+  if (stats && !nextStats[rule.id]) nextStats[rule.id] = stats;
+  return saveRules({ ...state, rules, stats: nextStats }, isAuthenticated);
 }
 
 // ── stats (T-012) ────────────────────────────────────────────────────────

@@ -120,7 +120,8 @@
 <script>
 import DaysOfTheWeek from '@/components/GeneralComponents/DaysOfTheWeek.vue';
 import { getTodayDate } from '@/date.js';
-import { loadRules, upsertRule, deleteRule, describeRule, describeStats, validateRule, weekdayBit } from '@/recurring.js';
+import { loadRules, upsertRule, removeRule, restoreRule, describeRule, describeStats, validateRule, weekdayBit } from '@/recurring.js';
+import { showToast, dismissToast } from '@/toast.js';
 
 const to24 = (t) => {
   const m = /^(\d{1,2}):(\d{2})(am|pm)$/i.exec(t || '');
@@ -140,7 +141,7 @@ export default {
   name: 'RecurringTasksSettings',
   components: { DaysOfTheWeek },
   data() {
-    return { rules: [], stats: {}, form: null, errors: [] };
+    return { rules: [], stats: {}, form: null, errors: [], undoToastIds: [], left: false };
   },
   computed: {
     isAuth() {
@@ -158,6 +159,12 @@ export default {
   },
   async created() {
     await this.refresh();
+  },
+  // T-034: leaving the page before pressing Undo lets the delete stand
+  unmounted() {
+    this.left = true;
+    [...this.undoToastIds].forEach((id) => dismissToast(id));
+    this.undoToastIds = [];
   },
   methods: {
     async refresh() {
@@ -216,9 +223,25 @@ export default {
       this.show(state);
     },
     async remove(rule) {
-      const state = await deleteRule(rule.id, this.isAuth);
+      const { state, removed } = await removeRule(rule.id, this.isAuth);
       this.show(state);
       if (this.form && this.form.id === rule.id) this.form = null;
+      if (removed && !this.left) this.offerUndo(removed);
+    },
+    // T-034: "Recurring task deleted · Undo" puts the rule back with its id, place and stats
+    offerUndo(removed) {
+      const id = showToast({
+        message: 'Recurring task deleted',
+        actionLabel: 'Undo',
+        onAction: () => this.undoRemove(removed),
+        onClose: () => { this.undoToastIds = this.undoToastIds.filter((x) => x !== id); },
+      });
+      this.undoToastIds.push(id);
+    },
+    async undoRemove(removed) {
+      if (this.left) return;
+      const state = await restoreRule(removed, this.isAuth);
+      if (!this.left) this.show(state);
     },
   },
 };

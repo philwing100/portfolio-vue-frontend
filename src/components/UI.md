@@ -104,6 +104,35 @@ Bitmask day-of-week selector (Mon–Sun = bits 0–6).
 
 ---
 
+### `ToastHost.vue` + `src/toast.js` (T-034)
+App-wide toasts at the bottom centre ("Task deleted · Undo"). `ToastHost` is mounted once in `App.vue`;
+anything shows a toast through the store:
+```js
+import { showToast, dismissToast } from '@/toast.js';
+const id = showToast({
+  message: 'Task deleted',
+  actionLabel: 'Undo',          // optional: one action button
+  onAction: () => restore(),    // runs once, then the toast closes
+  onClose: (reason) => {},      // optional: 'action' | 'timeout' | 'dismiss' | 'replaced'
+  timeoutMs: 6000,              // default; 0 = stays until dismissed
+});
+dismissToast(id);               // e.g. when the undo stops making sense (day changed, page left)
+```
+- At most 3 toasts; a new one replaces the oldest. In memory only (gone after a reload).
+- Accessible: one `role="status"` / `aria-live="polite"` region; the action and × buttons are real
+  buttons (Tab reaches them); Escape closes the newest toast; hovering or focusing a toast pauses
+  its timer; Ctrl/Cmd+Z runs the newest toast's action unless focus is in a text field.
+- Theme colours (`--secondaryColor` background, `--accentColor` text). On phones it spans the width
+  above the bottom safe area with 44 px buttons; around the toasts taps go through to the page.
+- Also exported: `dismissNewestToast`, `triggerToastAction`, `pauseToast`/`resumeToast`,
+  `clearToasts`, `toastState`, and `createToastStore({ setTimeout, clearTimeout, now })` for tests
+  (`e2e/toast-unit.spec.js`).
+- Used for undoing deletes of tasks / lists (`ListElement.vue`) and recurring rules
+  (`RecurringTasksSettings.vue`). Deletes that cascade on the backend (backlog tasks, decks,
+  folders, habits) keep their confirm dialogs.
+
+---
+
 ### `TestButton.vue`
 Debug/test button with a label prop.
 ```html
