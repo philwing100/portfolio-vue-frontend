@@ -134,12 +134,15 @@ async function checkFitsMobile(page, options = {}) {
       problems.push({ kind: 'overflow', element: describe(el), detail: `${side} on a ${vw}px screen (width ${Math.round(r.width)}px)` });
     }
 
-    // 2b. Content past the bottom of the screen that nothing can scroll to: the window can't scroll
-    // (html/body overflow hidden, as set by Dashboard.css) and no ancestor is a scroll container.
+    // 2b. Content past the bottom of the screen that nothing can scroll to: no ancestor is a scroll
+    // container, and either the window can't scroll (html/body overflow hidden) or an overflow:hidden
+    // ancestor clips it at the screen's edge, so the window has nothing to scroll to either (e.g. a
+    // screen-high fixed page, T-040).
     const vh = document.documentElement.clientHeight;
     const htmlOverflowY = getComputedStyle(document.documentElement).overflowY;
     const rootOverflowY = htmlOverflowY === 'visible' ? getComputedStyle(document.body).overflowY : htmlOverflowY;
-    if (rootOverflowY === 'hidden' || rootOverflowY === 'clip') {
+    const windowLocked = rootOverflowY === 'hidden' || rootOverflowY === 'clip';
+    {
       const scrolls = (a) => ['auto', 'scroll'].includes(getComputedStyle(a).overflowY);
       const below = [];
       for (const el of document.body.querySelectorAll('*')) {
@@ -151,7 +154,9 @@ async function checkFitsMobile(page, options = {}) {
         let a = el.parentElement;
         while (a && a !== document.body && !scrolls(a)) a = a.parentElement;
         if (a && a !== document.body) continue; // inside a scroll container: reachable
-        if (!visibleRect(el, r, { ignoreBody: true })) continue; // clipped away on purpose (collapsed etc.)
+        const seen = visibleRect(el, r, { ignoreBody: true });
+        if (!seen) continue; // clipped away on purpose (collapsed etc.)
+        if (!windowLocked && seen.bottom > vh + 2) continue; // shows past the screen: the window scrolls to it
         below.push(el);
         problems.push({ kind: 'cut-off', element: describe(el), detail: `bottom edge at ${Math.round(r.bottom)}px on a ${vh}px screen, and the page can't scroll` });
       }
