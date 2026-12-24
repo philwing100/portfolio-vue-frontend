@@ -90,8 +90,14 @@ Single-select dropdown. Use `labelKey`/`valueKey` for object arrays.
 <Dropdown v-model="selected" :options="['A','B','C']" />
 <Dropdown v-model="val" :options="items" labelKey="name" valueKey="id" />
 ```
-- **Props:** `options` (Array, required), `modelValue`, `labelKey` (String), `valueKey` (String)
+- **Props:** `options` (Array, required), `modelValue`, `labelKey` (String), `valueKey` (String),
+  `ariaLabel` (String, optional: the button reads "<ariaLabel>, <value>" and names the list)
 - **Emits:** `update:modelValue`, `selected` (full option object)
+- **Keyboard (T-077, WAI-ARIA listbox):** the button has `aria-haspopup="listbox"` / `aria-expanded` /
+  `aria-controls`; ↓/↑/Enter/Space open the list (`role="listbox"`, focused, active option via
+  `aria-activedescendant`, options `role="option"` + `aria-selected`). ↑/↓/Home/End/PageUp/PageDown move,
+  typing jumps to a matching label, Enter/Space choose, Escape closes (stops propagation, so a dialog
+  around it stays open), Tab keeps the highlighted option and moves on. Focus returns to the button.
 
 ---
 
@@ -329,10 +335,17 @@ Dropdown context menu attached to a trigger.
 ### `DateInput.vue`
 Calendar date picker (YYYY-MM-DD).
 ```html
-<DateInput v-model="date" />
+<DateInput v-model="date" aria-label="Day" />
 ```
-- **Props:** `modelValue` (String|null)
+- **Props:** `modelValue` (String|null), `ariaLabel` (default "Date")
 - **Emits:** `update:modelValue`
+- Years 1930 to 10 years ahead (T-077; it used to stop at the current year).
+- **Keyboard (T-077):** Enter/Space/↓ on the field open the calendar (`role="dialog"`, a `role="grid"` of
+  `gridcell`s with one roving `tabindex="0"` day) and focus the selected day (else today, else the 1st).
+  ←/→ a day, ↑/↓ a week, Home/End start/end of the week, PageUp/PageDown a month (Shift: a year),
+  Enter/Space pick, Escape closes without picking (stops propagation, so a sheet around it stays
+  open). Tab from the field into the calendar reaches ‹, the Year dropdown, › and the day; tabbing out
+  of the picker closes it.
 
 ### `TimeInput.vue`
 12-hour time picker (30-min slots). Supports min/max range.

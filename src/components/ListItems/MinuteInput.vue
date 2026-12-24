@@ -34,7 +34,6 @@ export default {
 
       // Emit update:modelValue to enable two-way binding
       this.$emit('update:modelValue', String(this.minutes));
-      console.log(this.minutes);
     },
 
     restrictToNumbers(event) {
