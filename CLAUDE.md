@@ -7,7 +7,7 @@ https://github.com/philwing100/portfolio-backend (local: `D:\Dev\portfolio-backe
 
 **How to connect to every service (backend API, Supabase, Google, Vercel, GitHub, local tools, test fakes): see `CONNECTORS.md` in the backend repo** (`D:\Dev\portfolio-backend\CONNECTORS.md`, [on GitHub](https://github.com/philwing100/portfolio-backend/blob/main/CONNECTORS.md)). Never print or commit secrets.
 
-Tickets/backlog: `D:\Dev\portfolio-tasks` (dashboard at http://127.0.0.1:4000). UI tests: `npm run test:e2e` (see Tests below).
+Tickets/backlog: `D:\Dev\portfolio-tasks` (dashboard at http://127.0.0.1:4000). UI tests: `npm run test:e2e`; before committing run `npm run check` (lint + build + tests, see Tests below).
 
 Read your caveman skill.
 ---
@@ -169,9 +169,9 @@ Edited via the Settings page with `vue-color` color pickers.
 | Key | Contents |
 |-----|---------|
 | `token` | JWT string |
-| `siteColors` | `{ primaryColor, secondaryColor, accentColor }` |
+| `siteColors` | `{ primary, secondary, accent }` (CSS colours; `App.vue` applies them to `:root` on start) |
 | `lifecalendar-birth-date` | Birth date for Stats page |
-| `pomodoro_state` | Timer state (duration, mode, timestamps) |
+| `pomodoro_state` | Timer state (duration, mode, timestamps); written by `Pomodoro.vue` and `PiP.vue` on every state broadcast, read on start so a reload keeps the timer (T-038) |
 | `dashboard-list-object:YYYY-MM-DD` | Cached task list per day: `{ parent_page, date, lists, timestamp, synced?, baseTimestamp?, userId? }`. T-039: `synced: false` = edited here, not yet confirmed by the backend (only `userId`'s login sends it; missing = synced); `baseTimestamp` = the backend timestamp the copy was made from (`src/daySync.js`) |
 | `dashboard-list-conflict:YYYY-MM-DD` | T-039: unsent local edits of a day kept aside when the backend's copy won on load (one per day; `keptAt`, `backendTimestamp`). "Use my version" in the notice restores it |
 | `dashboard:calendarView` | Dashboard view: `day` / `week` / `month` |
@@ -427,6 +427,7 @@ Quick-reference for every reusable component — props, emits, and usage snippet
 - Time: use `page.clock.install({ time })` when the code under test debounces with lodash (`setFixedTime` freezes `Date.now`, so `debounce` never fires); `setFixedTime` is fine otherwise.
 - Mobile layout: `expectFitsMobile(page, { name, allow, allowSmallTargets, allowSmallText })` from `e2e/support/mobile-layout.js` (page width, cut-off content, 40 px tap targets, 12 px text, screenshot to `test-results/mobile/`). Use it in mobile specs; see `e2e/README.md`.
 - Every fix/feature comes with tests; run the full suite before committing. Details: `e2e/README.md`.
-- `npm run lint` runs ESLint directly (the Vue CLI lint plugin isn't installed). It reports 18 pre-existing errors (single-word component names, `_`-prefixed keys, unused components in `EventCard.vue`, an empty `Timer.vue`, `beforeDestroy`); none are from recent work (T-036 removed the 7 in `Habit.vue`/`Habits.vue`, T-027 the 2 in `LifeCalendar.vue`).
+- **Run `npm run check` before committing**: `npm run lint`, then `npm run build`, then `npm run test:e2e` (set `E2E_PORT` in a worktree). Stops at the first failure.
+- `npm run lint` runs ESLint directly (the Vue CLI lint plugin isn't installed) with `--max-warnings 0`; it is at **0 errors and must stay there**. Config: `.eslintrc.js` (moved out of `package.json` in T-038 so exceptions carry their reason; the only one is `multi-word-component-names` for the `<script setup>` `Button.vue`, until T-037 replaces it). Give new components a multi-word `name`.
 - `npm audit` lists dev-only findings in the Vue CLI dev server and `glob`. The production dependencies (`npm audit --omit=dev`) are clean. `overrides` in `package.json` pin patched versions of some build-tool dependencies.
 

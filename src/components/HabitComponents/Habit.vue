@@ -42,7 +42,7 @@ import { canCheckIn, isScheduledOn, localYmd } from "@/streaks";
 // A habit card. Clicking it emits `check-in`; the parent (Habits.vue) applies the change, saves it
 // and rolls back on failure. This component never changes its `habit` prop.
 export default {
-  name: "Habit",
+  name: "HabitCard",
   props: {
     habit: { type: Object, required: true },
   },

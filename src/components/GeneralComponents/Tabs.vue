@@ -22,7 +22,7 @@ import colors from '@/assets/colors.json';
 let tabsCount = 0; // unique ids for aria-controls / aria-labelledby
 
 export default {
-  name: 'Tabs',
+  name: 'AppTabs',
   props: {
     tabs: {
       type: Array,

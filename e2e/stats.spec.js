@@ -1,4 +1,4 @@
-// Stats life calendar behaviour, on both projects (T-027; the LifeCalendar part of T-038).
+// Stats life calendar behaviour, on both projects (T-027; T-038 adds the birth date picker test).
 // Rows are ages (row 0 = "Birth" = the first year), 52 squares a row; filled = weeks lived.
 const { test, expect } = require('./support/fixtures');
 
@@ -9,7 +9,13 @@ const weeksLived = (birth) => Math.floor((NOW - new Date(birth)) / WEEK_MS);
 
 test.beforeEach(async ({ page, mockApi }) => {
   await page.clock.setFixedTime(NOW);
-  await page.addInitScript((d) => localStorage.setItem('lifecalendar-birth-date', d), BIRTH);
+  await page.addInitScript((d) => {
+    // seed once per test, so a reload shows what the test stored
+    if (!sessionStorage.getItem('__e2e_birth_set')) {
+      localStorage.setItem('lifecalendar-birth-date', d);
+      sessionStorage.setItem('__e2e_birth_set', '1');
+    }
+  }, BIRTH);
   await page.goto('/Stats');
   await expect(page.locator('.calendar-cell').first()).toBeVisible();
 });
@@ -48,4 +54,24 @@ test('clicking a square shows its week and dates', async ({ page }) => {
   const from = new Date(BIRTH).getTime() + (52 + 10) * WEEK_MS;
   await expect(page.locator('.calendar-selection')).toHaveText(`Age 1, week 11: ${fmt(from)} – ${fmt(from + 6 * 864e5)} (lived)`);
   await expect(page.locator('.calendar-cell.selected')).toHaveCount(1);
+});
+
+test('picking a birth date saves lifecalendar-birth-date and redraws the calendar; a reload keeps it', async ({ page }) => {
+  await page.locator('.date-picker-container .date-input').click();
+  const calendar = page.locator('.date-picker-container .calendar');
+  await expect(calendar).toBeVisible();
+  await calendar.locator('.dropdown-button').click();
+  await calendar.locator('.dropdown-item', { hasText: /^\s*2000\s*$/ }).click();
+  // the picker opens on the current month (December); pick the 1st
+  await calendar.locator('.day', { hasText: /^\s*1\s*$/ }).first().click();
+  await expect(calendar).toHaveCount(0);
+
+  const lived = weeksLived('2000-12-01');
+  expect(await page.evaluate(() => localStorage.getItem('lifecalendar-birth-date'))).toBe('2000-12-01');
+  await expect(page.locator('.calendar-cell.filled')).toHaveCount(lived);
+  await expect(page.locator('.weeks-remaining')).toHaveText(`${91 * 52 - lived} weeks remaining, the future approaches`);
+
+  await page.reload();
+  await expect(page.locator('.calendar-cell.filled')).toHaveCount(lived);
+  await expect(page.locator('.date-picker-container .date-input')).toHaveValue(/2000/);
 });

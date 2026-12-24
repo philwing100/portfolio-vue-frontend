@@ -1,6 +1,7 @@
 # UI tests (Playwright)
 
 ```
+npm run check                        # lint (0 errors) + build + all tests: run before committing
 npm run test:e2e                     # all tests, desktop + mobile projects
 npx playwright test --project=mobile # one viewport
 npx playwright test e2e/sidebar.spec.js --headed
@@ -51,6 +52,19 @@ Add a row to its `ROUTES` table for every new page.
 Undo for deletes (T-034): `e2e/undo-delete.spec.js` (UI, both projects) and `e2e/toast-unit.spec.js` (Node-only
 unit tests of `src/toast.js` with a fake clock, desktop project only). Toasts are `getByTestId('toast')` inside
 `toast-host`; let one expire with `page.clock.runFor(...)` (default 6 s; hovering or focusing it pauses the timer).
+
+Pomodoro (T-038): `e2e/pomodoro.spec.js`, desktop only (the dashboard hides the timer on phones). It uses
+`page.clock.install` + `pauseAt` + `runFor`, so time moves only when the test says (an unpaused installed clock
+also follows real time, which drifted by seconds on a busy machine); readings after a reload are checked to
+within a few seconds (`expectAbout`).
+
+Settings theme colours (T-038): `e2e/settings-theme.spec.js`. The colour pickers are `vue-color` ChromePickers;
+set a colour through their R/G/B fields (`setRgb`) and compare colours resolved by the browser (`resolve`), since
+the picker may store a name (`red`) or a hex value.
+
+Stats (T-027, T-038): `e2e/stats.spec.js` on both projects (fixed clock): filled squares = weeks lived, "weeks
+remaining", the decade gap (`calendar-row-gap`), a clicked week's dates, and picking a birth date
+(`lifecalendar-birth-date`, kept after a reload).
 
 ## Mobile layout check (T-025)
 

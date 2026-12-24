@@ -34,7 +34,7 @@
 
 <script>
 export default {
-  name: 'Pomodoro',
+  name: 'PomodoroTimer',
   props: {
     currentTask: { type: String, default: null },
   },
@@ -213,17 +213,18 @@ export default {
     },
     broadcastState() {
       if (!this.bc) return;
-      this.bc.postMessage({
-        type: 'state',
-        payload: {
-          isRunning: this.isRunning,
-          mode: this.mode,
-          startTimestamp: this.startTimestamp,
-          pausedAt: this.pausedAt,
-          workDuration: this.workDuration,
-          breakDuration: this.breakDuration
-        }
-      });
+      const payload = {
+        isRunning: this.isRunning,
+        mode: this.mode,
+        startTimestamp: this.startTimestamp,
+        pausedAt: this.pausedAt,
+        workDuration: this.workDuration,
+        breakDuration: this.breakDuration
+      };
+      this.bc.postMessage({ type: 'state', payload });
+      // Persist like PiP.vue does, so a reload mid-period restores the timer (created() reads it).
+      // Before T-038 only the PiP window wrote it, so a reload without PiP lost a running timer.
+      try { localStorage.setItem('pomodoro_state', JSON.stringify(payload)); } catch (e) { /* ignore */ }
     },
     broadcastCommand(cmdObj) {
       if (!this.bc) return;

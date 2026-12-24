@@ -23,7 +23,7 @@
 
 <script>
 export default {
-  name: "Dropdown",
+  name: "AppDropdown",
   props: {
     options: {
       type: Array,
