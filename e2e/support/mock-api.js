@@ -26,10 +26,12 @@ class MockApi {
   constructor() {
     this.requests = [];           // { method, path, body }
     this.lists = new Map();       // `${parent_page}|${date}` -> lists array
+    this.listTimestamps = new Map(); // same key -> the list object's timestamp (default: epoch 0)
     this.validTokens = new Set(); // tokens accepted by protected routes
     this.refreshResult = null;    // token returned by /auth/refresh (null => 401)
     this.user = { id: 1, email: 'test@example.com' };
     this.failNetworkFor = new Set(); // paths that simulate a network error
+    this.listFailures = {};       // /lists actions that fail: { createList: 500 | 'network', getList: ... }
     this.overrides = [];          // [{ match(method, path), handle(route, body) }]
     this.latencyMs = 0;           // artificial delay for /lists requests
     this.inFlight = 0;            // concurrent /lists requests right now
@@ -124,9 +126,16 @@ class MockApi {
   /** Accept `token` on protected routes. */
   allow(token) { this.validTokens.add(token); return token; }
 
-  /** Seed a day's lists for the dashboard. */
-  setLists(date, lists, parentPage = 'dashboard') {
+  /** Seed a day's lists for the dashboard (`timestamp`: the stored list_timestamp, default epoch 0). */
+  setLists(date, lists, parentPage = 'dashboard', timestamp = null) {
     this.lists.set(`${parentPage}|${date}`, JSON.parse(JSON.stringify(lists)));
+    if (timestamp) this.listTimestamps.set(`${parentPage}|${date}`, timestamp);
+    else this.listTimestamps.delete(`${parentPage}|${date}`);
+  }
+
+  /** The stored timestamp of a list object (what getList returns). */
+  getListTimestamp(date, parentPage = 'dashboard') {
+    return this.listTimestamps.get(`${parentPage}|${date}`) || new Date(0).toISOString();
   }
 
   getLists(date, parentPage = 'dashboard') {
@@ -190,17 +199,26 @@ class MockApi {
       await new Promise((r) => setTimeout(r, this.latencyMs));
       this.inFlight -= 1;
     }
+    const listFailure = path === '/lists' ? this.listFailures[body?.action] : null;
+    if (listFailure === 'network') return route.abort('failed');
+    if (listFailure) return json(listFailure, { success: false, message: 'Server error' });
     if (path === '/lists' && body?.action === 'getList') {
       const { parent_page, date } = body.params || {};
       const lists = this.getLists(date, parent_page);
       return lists
-        ? json(200, { success: true, data: { parent_page, date, lists, timestamp: new Date(0).toISOString() } })
+        ? json(200, { success: true, data: { parent_page, date, lists, timestamp: this.getListTimestamp(date, parent_page) } })
         : json(200, { success: true, message: 'No list exists for that parent_page/date' });
     }
     if (path === '/lists' && body?.action === 'createList') {
       const data = typeof body.data === 'string' ? JSON.parse(body.data) : body.data;
-      this.setLists(data.date, data.lists, data.parent_page);
-      return json(201, { success: true, data });
+      // like routes/lists.js: unchanged lists keep their stored timestamp, otherwise the client's is stored
+      const existing = this.getLists(data.date, data.parent_page);
+      if (existing && JSON.stringify(existing) === JSON.stringify(data.lists)) {
+        return json(200, { success: true, message: 'List unchanged', data: { ...data, timestamp: this.getListTimestamp(data.date, data.parent_page) } });
+      }
+      const timestamp = data.timestamp ? new Date(data.timestamp).toISOString() : new Date().toISOString();
+      this.setLists(data.date, data.lists, data.parent_page, timestamp);
+      return json(201, { success: true, data: { ...data, timestamp } });
     }
 
     // ── Google Calendar connection (foundation) ─────────────────────────
