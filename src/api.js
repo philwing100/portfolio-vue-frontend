@@ -59,6 +59,10 @@ function validateToken() {
 //       ...
 //     ]
 //   }
+//   Backlog (parent_page 'backlog', date '2000-01-01', src/backlog.js): lists[0] 'Backlog' holds
+//   the backlog items in rank order ({ id, textString, createdAt, iterationId?, ... }, `ordered:
+//   true`, T-058); lists[1] 'Iterations' (T-068, hidden) holds iteration metadata items
+//   { id: 'wk-YYYY-MM-DD', name?, goal?, state?, closedAt?, summary? }.
 //   The backend should persist this whole structure (e.g. one row per
 //   (parent_page, date) with a JSON column containing `lists`).
 export async function createList(listData) {

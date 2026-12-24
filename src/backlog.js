@@ -16,6 +16,11 @@
 // Alt+Up/Down); a new task goes on top. Backlogs saved before that (no `ordered` flag) are sorted
 // newest first once, on load; every save then stores the order with `ordered: true` (on the state
 // and on the saved list).
+//
+// Iterations (T-068, src/backlogIterations.js): an item may carry `iterationId` ('wk-YYYY-MM-DD',
+// planned into that week without a day); the iteration metadata (name, goal, ...) is
+// `state.iterations`, saved as a second hidden list (lists[1], title 'Iterations') of the same
+// list object, so it loads and saves with the backlog (one save, same newer-wins rule).
 
 import { getList, createList } from './api.js';
 import { getTodayDate, timeToMinutes } from './date.js';
@@ -25,6 +30,12 @@ import {
 } from './daySync.js';
 import { carriedMeta, leaveDay, newItemMeta, setComplete, setDescription } from './taskMeta.js';
 import { DEFAULT_ITEM_COLOR } from '@/theme';
+import { normalizeIterations } from './backlogIterations.js';
+
+export {
+  iterationIdFor, iterationRange, isWeekIterationId, defaultIterationName, backlogSections, planItems,
+  setIterationMeta, tasksFromPaste, itemIterationId, BACKLOG_SECTION,
+} from './backlogIterations.js';
 
 export const BACKLOG_PARENT_PAGE = 'backlog';
 export const BACKLOG_DATE = '2000-01-01';
@@ -33,7 +44,7 @@ const DEFAULT_LIST_TITLE = 'Daily List'; // what the dashboard calls a day's fir
 export const DEFAULT_ESTIMATE_MINUTES = 30;
 
 export function emptyBacklog() {
-  return { items: [], updatedAt: null, ordered: true };
+  return { items: [], iterations: [], updatedAt: null, ordered: true };
 }
 
 function newId() {
@@ -76,6 +87,7 @@ function normalize(raw) {
     ? raw.items.filter((i) => i && String(i.textString || '').trim()).map((i) => ({ ...i, id: i.id || newId() }))
     : [];
   state.items = raw.ordered === true ? items : newestFirst(items); // T-058: sorted once
+  state.iterations = normalizeIterations(raw.iterations); // T-068
   state.updatedAt = raw.updatedAt || null;
   return state;
 }
@@ -84,7 +96,11 @@ function toListObject(state) {
   return {
     parent_page: BACKLOG_PARENT_PAGE,
     date: BACKLOG_DATE,
-    lists: [{ title: 'Backlog', visible: false, color: '#000000', ordered: true, items: state.items }],
+    lists: [
+      { title: 'Backlog', visible: false, color: '#000000', ordered: true, items: state.items },
+      // T-068: iteration metadata (names, goals, ...); items planned into a week carry its id
+      { title: 'Iterations', visible: false, color: '#000000', items: state.iterations || [] },
+    ],
     timestamp: state.updatedAt || new Date().toISOString(),
   };
 }
@@ -92,7 +108,8 @@ function toListObject(state) {
 function fromListObject(obj) {
   const list = obj && Array.isArray(obj.lists) ? obj.lists[0] : null;
   if (!list) return null;
-  return normalize({ items: list.items, updatedAt: obj.timestamp, ordered: list.ordered });
+  const meta = obj.lists.find((l, i) => i > 0 && l && l.title === 'Iterations');
+  return normalize({ items: list.items, iterations: meta && meta.items, updatedAt: obj.timestamp, ordered: list.ordered });
 }
 
 export function loadLocalBacklog() {

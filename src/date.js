@@ -122,3 +122,11 @@ export function timeToMinutes(time) {
   if (h > 23 || min > 59) return null;
   return h * 60 + min;
 }
+
+/** A short date range, e.g. '28 Dec – 3 Jan' (the month is left out of the first date when both share it: '7 – 13 Dec') */
+export function formatDateRange(startYmd, endYmd) {
+  const a = describeDate(startYmd);
+  const b = describeDate(endYmd);
+  const first = a.month === b.month ? `${a.day}` : `${a.day} ${a.month}`;
+  return `${first} – ${b.day} ${b.month}`;
+}

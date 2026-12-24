@@ -154,7 +154,20 @@ Collapsible section with animated arrow toggle.
   Hidden content here
 </DownwardExpandContent>
 ```
-- **Props:** `label` (String, required), `initiallyExpanded` (Boolean, default false)
+- **Props:** `label` (String; required unless `#header` is used), `initiallyExpanded` (Boolean, default false),
+  `expanded` (Boolean, default null: with `v-model:expanded` the parent owns the open state), `unbounded`
+  (no 31.25rem height cap when open, for long lists), `stickyHeader` (the header row sticks to the top of the
+  scrolling container while the section is in view)
+- **Slots (T-068):** default (the content), `#header="{ expanded }"` (replaces the label inside the toggle
+  button: keep it non-interactive), `#aside="{ expanded }"` (beside the button, for its own buttons, e.g. Edit).
+  The backlog's week sections use all of them:
+  ```html
+  <DownwardExpandContent v-model:expanded="open" :unbounded="true" :stickyHeader="true">
+    <template #header>This week <span>28 Dec – 3 Jan</span></template>
+    <template #aside><BaseButton variant="ghost" size="sm">Edit</BaseButton></template>
+    …rows…
+  </DownwardExpandContent>
+  ```
 - The header is a `<button>` with `aria-expanded` (at least `--tap-target-min` tall); collapsed content
   is `inert`, so Tab skips it. Expanded content isn't clipped (a time picker inside can open). Used by
   `TaskSheet` ("More details").
