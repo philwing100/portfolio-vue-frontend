@@ -48,6 +48,14 @@ Pomodoro (T-038): `e2e/pomodoro.spec.js`, desktop only (the dashboard hides the 
 `page.clock.install` + `runFor`; after install the page clock also moves in real time, so readings after a
 reload are checked to within a few seconds (`expectAbout`).
 
+Settings theme colours (T-038): `e2e/settings-theme.spec.js`. The colour pickers are `vue-color` ChromePickers;
+set a colour through their R/G/B fields (`setRgb`) and compare colours resolved by the browser (`resolve`), since
+the picker may store a name (`red`) or a hex value.
+
+Stats (T-027, T-038): `e2e/stats.spec.js` on both projects (fixed clock): filled squares = weeks lived, "weeks
+remaining", the decade gap (`calendar-row-gap`), a clicked week's dates, and picking a birth date
+(`lifecalendar-birth-date`, kept after a reload).
+
 ## Mobile layout check (T-025)
 
 The `mobile` project (Pixel 7, 412 x 915) proves things *work* on a phone; `expectFitsMobile`
