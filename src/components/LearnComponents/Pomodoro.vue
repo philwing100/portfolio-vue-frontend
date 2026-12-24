@@ -34,7 +34,7 @@
 
 <script>
 export default {
-  name: 'Pomodoro',
+  name: 'PomodoroTimer',
   props: {
     currentTask: { type: String, default: null },
   },

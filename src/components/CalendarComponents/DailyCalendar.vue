@@ -805,7 +805,7 @@ export default {
       this.invertedSecondaryColor = this.getInvertedColor(secondary) || null;
     }
   },
-  beforeDestroy() {
+  beforeUnmount() {
     if (this.currentTimeIntervalId) {
       clearInterval(this.currentTimeIntervalId);
       this.currentTimeIntervalId = null;

@@ -15,7 +15,7 @@ export default {
     return {
       showPiP: false,       // current PiP state
       bc: null,
-      _beforeUnloadHandler: null,
+      beforeUnloadHandler: null,
       pipWindow: null,
       pipCheckerInterval: null,
       lastPomodoroState: null,
@@ -48,7 +48,7 @@ export default {
     };
 
     // close pip when main page unloads
-    this._beforeUnloadHandler = () => {
+    this.beforeUnloadHandler = () => {
       if (this.bc) {
         this.bc.postMessage({ type: 'close' });
       }
@@ -57,7 +57,7 @@ export default {
         if (this.pipWindow && !this.pipWindow.closed) this.pipWindow.close();
       } catch (e) {}
     };
-    window.addEventListener('beforeunload', this._beforeUnloadHandler);
+    window.addEventListener('beforeunload', this.beforeUnloadHandler);
 
     // keep title in sync every second even if only PiP is running
     this.titleInterval = setInterval(() => {
@@ -203,7 +203,7 @@ export default {
   },
   unmounted() {
     if (this.bc) this.bc.close();
-    if (this._beforeUnloadHandler) window.removeEventListener('beforeunload', this._beforeUnloadHandler);
+    if (this.beforeUnloadHandler) window.removeEventListener('beforeunload', this.beforeUnloadHandler);
     if (this.pipCheckerInterval) clearInterval(this.pipCheckerInterval);
     if (this.pipWindow && !this.pipWindow.closed) {
       try { this.pipWindow.close(); } catch (e) {}

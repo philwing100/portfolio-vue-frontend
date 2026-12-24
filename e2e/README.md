@@ -1,6 +1,7 @@
 # UI tests (Playwright)
 
 ```
+npm run check                        # lint (0 errors) + build + all tests: run before committing
 npm run test:e2e                     # all tests, desktop + mobile projects
 npx playwright test --project=mobile # one viewport
 npx playwright test e2e/sidebar.spec.js --headed

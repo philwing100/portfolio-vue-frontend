@@ -38,7 +38,7 @@ import DataSettings from '@/components/SettingsComponents/DataSettings.vue';
 import TestingSettings from '@/components/SettingsComponents/TestingSettings.vue';
 
 export default {
-  name: 'Settings',
+  name: 'SettingsView',
   components: {
     colorpicker,
     Button,

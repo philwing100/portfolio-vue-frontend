@@ -64,8 +64,6 @@
 <script>
 import TextField from '../GeneralComponents/TextField.vue';
 import TimeInput from '../ListItems/TimeInput.vue';
-import ColorPicker from '../SettingsComponents/ColorPicker.vue';
-import DownwardExpandContent from '../GeneralComponents/DownwardExpandContent.vue';
 import Button from '../GeneralComponents/Button.vue';
 import Drawer from './Drawer.vue';
 
@@ -74,8 +72,6 @@ export default {
   components: {
     TextField,
     TimeInput,
-    ColorPicker,
-    DownwardExpandContent,
     Button,
     Drawer,
   },

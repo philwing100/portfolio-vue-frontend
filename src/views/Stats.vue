@@ -22,7 +22,7 @@ import LifeCalendar from '@/components/StatsComponents/LifeCalendar.vue';
 import DateInput from '@/components/ListItems/DateInput.vue'
 
 export default {
-  name: 'Stats',
+  name: 'StatsView',
   components: {
     LifeCalendar,
     DateInput,

@@ -21,7 +21,7 @@ import Button from '../GeneralComponents/Button.vue';
 import ColorPicker from '../SettingsComponents/ColorPicker.vue';
 
 export default {
-  name: 'Drawer',
+  name: 'CalendarDrawer',
   components: { Button, ColorPicker },
   props: {
     event: {

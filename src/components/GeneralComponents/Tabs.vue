@@ -16,7 +16,7 @@
 import colors from '@/assets/colors.json';
 
 export default {
-  name: 'Tabs',
+  name: 'AppTabs',
   props: {
     tabs: {
       type: Array,

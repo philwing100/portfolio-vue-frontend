@@ -93,7 +93,7 @@ export default {
       mediaSessionSupported: typeof navigator !== 'undefined' && 'mediaSession' in navigator,
       ttsSupported:          typeof window !== 'undefined' && 'speechSynthesis' in window,
       SILENT_AUDIO_SRC,
-      _advanceTimer:  null,
+      advanceTimer:  null,
     };
   },
 
@@ -135,7 +135,7 @@ export default {
     this.cancelSpeech();
     this.stopSilentAudio();
     this.unregisterMediaSession();
-    if (this._advanceTimer) clearTimeout(this._advanceTimer);
+    if (this.advanceTimer) clearTimeout(this.advanceTimer);
   },
 
   watch: {
