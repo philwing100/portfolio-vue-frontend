@@ -272,11 +272,13 @@ days, lastUpdated, color }`. `days` is a weekday bitmask (Mon = 1 … Sun = 64).
 
 **File:** `src/views/Stats.vue`
 
-Life calendar visualization: a 91-row × 52-column grid where each cell = one week of a ~91-year lifespan. Weeks lived are filled in; remaining weeks are empty.
+Life calendar visualization: a 91-row × 52-column grid where each cell = one week of a ~91-year lifespan. Row = age (row 0 "Birth" = the first year), a gap before every 10th year. Weeks lived are filled in; remaining weeks are empty. Clicking/tapping a square shows its age, week and dates in a line that sticks to the top of the page (`.calendar-selection`).
 
 **Key components:**
-- `LifeCalendar.vue` — Renders the grid, calculates weeks elapsed since birth date
-- `DateInput.vue` — Set birth date (persisted in localStorage)
+- `LifeCalendar.vue` — Renders the grid, calculates weeks elapsed since birth date. Desktop/tablet: two halves (weeks 1–26, 27–52). Below 600 px (`matchMedia`, `compact`): one row per year, 52 small squares across, labels every 10 weeks/years (T-027). Rows carry `data-row`.
+- `DateInput.vue` — Set birth date (persisted in localStorage); Stats enlarges it on phones via `:deep`.
+
+The page scrolls itself (`.stats-container`, `calc(100vh - var(--app-topbar-height))`). Specs: `e2e/stats.spec.js`, `e2e/stats-mobile.spec.js`.
 
 The visual gives a memento-mori perspective on time.
 
@@ -407,6 +409,6 @@ Quick-reference for every reusable component — props, emits, and usage snippet
 - Time: use `page.clock.install({ time })` when the code under test debounces with lodash (`setFixedTime` freezes `Date.now`, so `debounce` never fires); `setFixedTime` is fine otherwise.
 - Mobile layout: `expectFitsMobile(page, { name, allow, allowSmallTargets, allowSmallText })` from `e2e/support/mobile-layout.js` (page width, cut-off content, 40 px tap targets, 12 px text, screenshot to `test-results/mobile/`). Use it in mobile specs; see `e2e/README.md`.
 - Every fix/feature comes with tests; run the full suite before committing. Details: `e2e/README.md`.
-- `npm run lint` runs ESLint directly (the Vue CLI lint plugin isn't installed). It reports 20 pre-existing errors (single-word component names, `_`-prefixed keys, unused components in `EventCard.vue`, a parse error in `LifeCalendar.vue`); none are from recent work (T-036 removed the 7 in `Habit.vue`/`Habits.vue`).
-- `npm audit` lists dev-only findings in the Vue CLI dev server and `glob`. The production dependencies (`npm audit --omit=dev`) are clean. `overrides` in `package.json` pin patched versions of some build-tool dependencies. `/Stats` is taller than the viewport (known).
+- `npm run lint` runs ESLint directly (the Vue CLI lint plugin isn't installed). It reports 18 pre-existing errors (single-word component names, `_`-prefixed keys, unused components in `EventCard.vue`, an empty `Timer.vue`, `beforeDestroy`); none are from recent work (T-036 removed the 7 in `Habit.vue`/`Habits.vue`, T-027 the 2 in `LifeCalendar.vue`).
+- `npm audit` lists dev-only findings in the Vue CLI dev server and `glob`. The production dependencies (`npm audit --omit=dev`) are clean. `overrides` in `package.json` pin patched versions of some build-tool dependencies.
 

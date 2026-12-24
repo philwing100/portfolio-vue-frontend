@@ -62,10 +62,12 @@ export default {
 </script>
 
 <style scoped>
+/* The page scrolls itself (html/body don't scroll, see Dashboard.css): fill the screen below the
+   mobile top bar, padding included, so the end of the calendar can be scrolled to. */
 .stats-container {
   width: 100%;
-  min-height: 100vh;
-  max-height: 100vh;
+  height: calc(100vh - var(--app-topbar-height, 0px));
+  box-sizing: border-box;
   background: var(--primaryColor, #343541);
   padding: 2rem 0;
   display: flex;
@@ -82,6 +84,9 @@ h1 {
 }
 
 .date-picker-container {
+  /* keeps the open date picker above the calendar squares and the selected-week line */
+  position: relative;
+  z-index: 30;
   margin-bottom: 2rem;
   display: flex;
   flex-direction: column;
@@ -135,12 +140,41 @@ h1 {
     gap: 0.25rem;
     padding: 0 1rem;
     width: 100%;
+    box-sizing: border-box;
   }
 
-  .date-input {
-    min-width: auto;
+  /* Birth-date picker (DateInput): a full-width field and a calendar that stays on screen,
+     with controls big enough to tap. */
+  .date-picker-container :deep(.date-picker),
+  .date-picker-container :deep(.input-wrapper) {
     width: 100%;
-    max-width: 28rem;
+    max-width: 18rem;
+  }
+
+  .date-picker-container :deep(.date-input) {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+
+  .date-picker-container :deep(.calendar) {
+    left: 0;
+    top: 3rem;
+    box-sizing: border-box;
+  }
+
+  .date-picker-container :deep(.calendar-nav-btn),
+  .date-picker-container :deep(.dropdown-button) {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .date-picker-container :deep(.calendar .day) {
+    min-height: 2.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .weeks-remaining {
@@ -153,11 +187,6 @@ h1 {
 @media (max-width: 23.75rem) { /* 380px */
   h1 {
     font-size: 1.15rem;
-  }
-
-  .date-input {
-    font-size: 0.95rem;
-    padding: 0.4rem 0.75rem;
   }
 }
 </style>
