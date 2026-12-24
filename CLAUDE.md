@@ -339,7 +339,6 @@ Home page for the ANKI-style flashcard system. Shows folders and sets in a respo
 - `FolderCard.vue` — Clickable folder tile with color bar and context-menu (edit/delete)
 - `SetCard.vue` — Clickable set tile showing card count, due badge, new badge; context-menu (edit/delete)
 - `FolderModal.vue` — Create/edit folder (name + color)
-- `SetModal.vue` — Create/edit set; three tabs: **Cards** (front/back pairs), **Options** (newPerDay, order, folder), **Import/Export** (bulk text with custom delimiters)
 
 **Data flow:**
 - On mount: shows `localStorage('study-data')` immediately, then fetches from backend if authenticated (GET all sets, then GET each set in parallel for full card + SM-2 data)

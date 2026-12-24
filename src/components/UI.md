@@ -122,7 +122,7 @@ filled) and a 40 px ghost close button (`aria-label="Close"`, `data-testid="moda
 </GenericModal>
 ```
 - **Props:** `isOpen` (Boolean), `persistent` (Boolean: a backdrop click doesn't close it, for forms
-  such as `HabitModal` and `SetModal`; Escape and × still do), `label` (accessible name when there is no
+  such as `HabitModal`; Escape and × still do), `label` (accessible name when there is no
   header slot)
 - **Emits:** `close` (×, Escape, or a backdrop click that started on the backdrop)
 - **Behaviour:** `role="dialog"`, `aria-modal="true"`, named by the header slot (`aria-labelledby`).
@@ -337,16 +337,6 @@ Create/edit folder modal (name + color picker).
 ```
 - **Props:** `isOpen`, `folder` (Object|null — null = create mode)
 - **Emits:** `save`, `delete`, `close`
-
-### `SetModal.vue`
-Not rendered anywhere at the moment (sets are edited on `/study/set/:id`, `SetEditor.vue`); kept on
-BaseButton/GenericModal (`persistent`). Create/edit set modal with three tabs: **Cards**, **Options**, **Import / Export**.
-```html
-<SetModal :isOpen="show" :set="selected" :folders="folders" @save="save" @delete="del" @close="show=false" />
-```
-- **Props:** `isOpen`, `set` (Object|null), `folders` (Array)
-- **Emits:** `save`, `delete`, `close`
-- **Import/Export:** User types term delimiter (default `\t`) and card delimiter (default `\n`); escape sequences `\t` and `\n` are parsed automatically.
 
 ---
 

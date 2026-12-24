@@ -109,7 +109,7 @@
           :canKeepOffline="isAuthenticated"
           @toggle-offline="toggleKeepOffline"
           @study="startSetStudy(element)"
-          @edit="openSetModal"
+          @edit="openSet"
           @delete="confirmDeleteSet"
         />
       </template>
@@ -123,7 +123,7 @@
       </button>
 
       <!-- Add-tile: New Set -->
-      <button type="button" class="add-tile" @click="openSetModal(null)">
+      <button type="button" class="add-tile" @click="openSet(null)">
         <span class="add-tile-icon" aria-hidden="true">📚</span>
         New Set
       </button>
@@ -718,7 +718,7 @@ export default {
 
     // ── Set CRUD ──────────────────────────────────────────────────────────
 
-    openSetModal(set) {
+    openSet(set) {
       if (set) { this.$router.push(`/study/set/${set.id}`); return; }
       // When creating a new set from inside a folder, inherit the current folder as the parent
       this.$router.push({
