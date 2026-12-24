@@ -1657,5 +1657,17 @@ export default {
     box-sizing: border-box;
   }
   .editor-meta { font-size: 0.75rem; }
+  /* T-049: the "Move to today" button is a 44 px target and the badges' text is 12 px */
+  .rollover-btn { min-height: var(--tap-target-min); }
+  .item-container .item-badge { font-size: 0.75rem; }
+  /* T-049: the repeat menu opens rightwards from its button (at the left of the row). Anchored on
+     the button's right edge it ran off the left of the screen behind a short "repeat?" button. */
+  .inline-editor :deep(.context-menu) {
+    left: 0;
+    right: auto;
+    width: max-content;
+    max-width: calc(100vw - 2rem);
+  }
+  .inline-editor :deep(.context-item) { min-height: var(--tap-target-min); }
 }
 </style>

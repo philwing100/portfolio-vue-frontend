@@ -57,6 +57,13 @@ Dashboard Day view on a phone (T-046): `e2e/mobile-day-view.spec.js` (mobile onl
 lists, with a task's editor open and with the list menu open; long names wrap between words; a tick by touch is saved.
 It uses `page.clock.install`, not `setFixedTime`: the list save is a lodash debounce, which never fires on a frozen clock.
 
+Daily list on small phones (T-049): `e2e/mobile-daily-list.spec.js` runs `expectFitsMobile` on the Day view at
+320, 375 and 430 px wide (`test.use({ viewport })` inside the mobile project) with a long list name, a long URL
+task, badges and a past day's "Move to today" bar; with the task editor, its time dropdown, the repeat menu (also
+behind a short "repeat?" button), the list menu, the date picker, the day's calendar and the delete toast open. It
+also fails if anything in the list scrolls sideways inside its own box. One desktop test checks the list keeps its
+25rem width beside the calendar.
+
 Streaks on a phone (T-030): `e2e/mobile-streaks.spec.js` (mobile only) runs `expectFitsMobile` empty, with five
 habits (one with a long name and a 365-day goal) and in the habit modal (also at half height, as with the
 keyboard open); then adds a habit and ticks it.
