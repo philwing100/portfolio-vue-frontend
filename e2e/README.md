@@ -84,6 +84,10 @@ Settings theme colours (T-038): `e2e/settings-theme.spec.js`. The colour pickers
 set a colour through their R/G/B fields (`setRgb`) and compare colours resolved by the browser (`resolve`), since
 the picker may store a name (`red`) or a hex value.
 
+Board ranking (T-058): `e2e/board-ranking.spec.js`. Node-only unit tests of `src/boardRank.js` (desktop project), then
+the board and backlog on both projects: Alt+↑/↓ reorders (both), mouse drags (desktop only; `dragAbove` glides over the
+cards in between, since Sortable needs several dragovers), the saved ranks/order, and reloads.
+
 Stats (T-027, T-038): `e2e/stats.spec.js` on both projects (fixed clock): filled squares = weeks lived, "weeks
 remaining", the decade gap (`calendar-row-gap`), a clicked week's dates, and picking a birth date
 (`lifecalendar-birth-date`, kept after a reload).

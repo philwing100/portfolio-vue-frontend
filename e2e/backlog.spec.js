@@ -51,7 +51,7 @@ test.describe('logged in', () => {
     await page.getByTestId('backlog-input').press('Enter');
     await expect(rows(page).first()).toHaveText(/Plan trip/);
     await expect(page.getByTestId('backlog-input')).toHaveValue('');
-    await expect.poll(() => savedBacklog(mockApi)).toEqual(['Old idea', 'Newer idea', 'Plan trip']);
+    await expect.poll(() => savedBacklog(mockApi)).toEqual(['Plan trip', 'Newer idea', 'Old idea']); // shown order (T-058)
 
     await page.reload();
     await expect(rows(page)).toHaveText([/Plan trip/, /Newer idea/, /Old idea/]);

@@ -50,6 +50,7 @@
           @delete="(item) => (pendingDelete = item)"
           @schedule="moveToDay"
           @update-description="updateDescription"
+          @reorder="commitBacklog"
         />
       </div>
     </div>
@@ -139,7 +140,7 @@ export default {
     addToBacklog(text) {
       this.error = '';
       this.notice = '';
-      this.commitBacklog([...this.backlog.items, newBacklogItem(text)]);
+      this.commitBacklog([newBacklogItem(text), ...this.backlog.items]); // new tasks go on top (T-058)
     },
     confirmDelete() {
       const item = this.pendingDelete;

@@ -23,7 +23,7 @@
         :data-status="column.key"
         @change="(event) => onDragChange(column.key, event)"
       >
-        <template #item="{ element: card }">
+        <template #item="{ element: card, index: cardIndex }">
           <article
             class="kanban-card"
             :class="{ done: column.key === 'done' }"
@@ -32,6 +32,9 @@
             :data-text="card.text"
             :data-key="card.key"
             tabindex="0"
+            aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+            @keydown.alt.up.self.prevent="nudgeCard(column, cardIndex, -1)"
+            @keydown.alt.down.self.prevent="nudgeCard(column, cardIndex, 1)"
           >
             <div class="kanban-card-text">{{ card.text }}</div>
             <div v-if="card.description" class="kanban-card-description" data-testid="kanban-card-description">{{ card.description }}</div>
@@ -82,6 +85,7 @@
 import draggable from 'vuedraggable';
 import { setComplete, touch } from '@/taskMeta.js';
 import { DEFAULT_ITEM_COLOR } from '@/theme';
+import { rankOf, sortByRank, rankMove } from '@/boardRank.js';
 
 export const KANBAN_COLUMNS = [
   { key: 'todo', title: 'To do' },
@@ -96,6 +100,11 @@ export const KANBAN_COLUMNS = [
 export function itemStatus(item) {
   if (item.complete) return 'done';
   return item.status === 'in-progress' ? 'in-progress' : 'todo';
+}
+
+/** A card's key: the item's stable id (T-012); the position only for items saved before ids existed. */
+function cardKey(item, listIndex, itemIndex) {
+  return item.itemId || `${listIndex}:${itemIndex}`;
 }
 
 export default {
@@ -118,8 +127,9 @@ export default {
           if (!item || !String(item.textString || '').trim()) return;
           byKey[itemStatus(item)].cards.push({
             // stable across reorders (T-012); index only for items saved before ids existed
-            key: item.itemId || `${listIndex}:${itemIndex}`,
+            key: cardKey(item, listIndex, itemIndex),
             itemId: item.itemId || null,
+            rank: rankOf(item), // T-058
             listIndex,
             itemIndex,
             text: item.textString,
@@ -132,26 +142,61 @@ export default {
           });
         });
       });
+      // T-058: by boardRank, then the unranked cards in list/item order
+      columns.forEach((column) => { column.cards = sortByRank(column.cards); });
       return columns;
     },
   },
   methods: {
     onDragChange(status, event) {
-      if (event.added) this.moveCard(event.added.element, status);
+      // T-058: a drop within the column (moved) or from another one (added) ranks the card at its
+      // drop position; vuedraggable has already put it there in `column.cards`
+      const change = event.added || event.moved;
+      if (!change) return;
+      const column = this.columns.find((c) => c.key === status);
+      const card = change.element;
+      this.placeCard(card, status, column.cards.filter((c) => c.key !== card.key), change.newIndex);
     },
-    /** Set an item's status; `complete` follows (done <-> complete) and the lists are emitted. */
-    moveCard(card, status) {
-      const isCard = (item, listIndex, itemIndex) => (card.itemId
-        ? !!item && item.itemId === card.itemId
-        : listIndex === card.listIndex && itemIndex === card.itemIndex);
+    /** Alt+Up / Alt+Down on a focused card: move it one place up or down its column (T-058). */
+    nudgeCard(column, index, delta) {
+      const card = column.cards[index];
+      const target = index + delta;
+      if (!card || target < 0 || target >= column.cards.length) return;
+      this.placeCard(card, column.key, column.cards.filter((c) => c.key !== card.key), target);
+      this.$nextTick(() => {
+        const el = this.$el.querySelector(`[data-testid="kanban-card"][data-key="${CSS.escape(card.key)}"]`);
+        if (el) el.focus();
+      });
+    },
+    /**
+     * Put `card` in column `status` at `index` of `neighbours` (the cards that column shows, without
+     * the card): it gets a rank between its new neighbours (T-058, `rankMove`).
+     */
+    placeCard(card, status, neighbours, index) {
+      this.moveCard(card, status, rankMove(neighbours, card.key, index));
+    },
+    /**
+     * Set an item's status; `complete` follows (done <-> complete) and the lists are emitted.
+     * `ranks` (T-058): new `boardRank`s by card key (the moved card, or a renumbered column).
+     * The arrow buttons keep the card's rank, so it lands where that rank puts it.
+     */
+    moveCard(card, status, ranks = {}) {
+      const changes = (item, listIndex, itemIndex) => !!item
+        && (cardKey(item, listIndex, itemIndex) === card.key || cardKey(item, listIndex, itemIndex) in ranks);
       const lists = this.lists.map((list, listIndex) => {
-        if (!(list.items || []).some((item, itemIndex) => isCard(item, listIndex, itemIndex))) return list;
+        if (!(list.items || []).some((item, itemIndex) => changes(item, listIndex, itemIndex))) return list;
         return {
           ...list,
           items: (list.items || []).map((item, itemIndex) => {
-            if (!isCard(item, listIndex, itemIndex)) return item;
-            const next = { ...item, status };
-            setComplete(next, status === 'done', { date: item.scheduledDate || this.date });
+            if (!changes(item, listIndex, itemIndex)) return item;
+            const key = cardKey(item, listIndex, itemIndex);
+            const next = { ...item };
+            if (key in ranks) next.boardRank = ranks[key];
+            if (key !== card.key) return next; // renumbered only
+            if (itemStatus(item) !== status) {
+              next.status = status;
+              setComplete(next, status === 'done', { date: item.scheduledDate || this.date });
+            }
             return touch(next);
           }),
         };
