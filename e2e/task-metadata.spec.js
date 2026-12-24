@@ -83,8 +83,9 @@ test.describe('logged in', () => {
   test('new items get an id, createdAt and source; a description is edited in the item editor and survives a reload', async ({ page, mockApi }) => {
     mockApi.setLists(TODAY, [{ title: 'Daily List', color: '#2196f3', visible: true, items: [item('Write report', TODAY)] }]);
     await openDashboard(page);
-    await page.getByRole('button', { name: 'Add Task' }).click();
+    await page.getByRole('button', { name: 'Add Task' }).click(); // T-050: focuses the quick-add field
     await page.keyboard.type('Plan sprint');
+    await page.keyboard.press('Enter');
     await expect.poll(() => saved(mockApi, TODAY, 'Plan sprint'), { timeout: 6000 }).toBeTruthy();
     const created = saved(mockApi, TODAY, 'Plan sprint');
     expect(created.itemId).toMatch(UUID);

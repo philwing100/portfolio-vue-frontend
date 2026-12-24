@@ -2,6 +2,7 @@
     <div class="text-field-container">
         <label v-if="label" class="input-label" :for="inputId">{{ label }}</label>
         <input :id="inputId" type="text" :value="modelValue" @input="updateValue" :maxlength="maxLength" class="text-input"
+            :placeholder="placeholder || null" :aria-label="!label && ariaLabel ? ariaLabel : null"
             autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" />
 
         <p v-if="maxLength" class="character-count">
@@ -29,6 +30,16 @@ export default {
         maxLength: {
             type: Number,
             default: null, // No limit unless specified
+        },
+        // shown in the empty input (T-052: it used to fall through to the wrapper <div>)
+        placeholder: {
+            type: String,
+            default: "",
+        },
+        // accessible name when there is no visible label
+        ariaLabel: {
+            type: String,
+            default: "",
         },
     },
     methods: {

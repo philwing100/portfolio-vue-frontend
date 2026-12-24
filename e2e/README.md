@@ -53,6 +53,11 @@ data from `e2e/support/long-pages.js` (`seedDevice(page)`: 24 decks, a 40-card d
 `fakeLongStudyApi(mockApi)` for logged-in decks) and checks the end of each page can be scrolled fully into view.
 Add a row to its `ROUTES` table for every new page.
 
+Task creation (T-050/T-051/T-052): `e2e/quick-add.spec.js` (both projects: the day list's quick-add field,
+Enter/Escape/N, chips, the blank-row placeholder, phone fit), `e2e/quick-add-parse-unit.spec.js` (Node only:
+`src/quickAddParse.js`), `e2e/calendar-create.spec.js` (desktop: click-to-create time/keys/validation; mobile:
+the card fits the screen).
+
 Dashboard Day view on a phone (T-046): `e2e/mobile-day-view.spec.js` (mobile only) runs `expectFitsMobile` on the
 lists, with a task's editor open and with the list menu open; long names wrap between words; a tick by touch is saved.
 It uses `page.clock.install`, not `setFixedTime`: the list save is a lodash debounce, which never fires on a frozen clock.
