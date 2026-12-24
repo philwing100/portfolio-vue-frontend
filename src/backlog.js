@@ -14,7 +14,10 @@
 
 import { getList, createList } from './api.js';
 import { getTodayDate } from './date.js';
-import { readStoredDay, normalizeLists, buildListObject, dayStorageKey } from './mixins/dayLists.js';
+import {
+  readStoredDay, normalizeLists, buildListObject, dayStorageKey, localEditCopy, backendCopy,
+  reconcileDay, applyReconcile, markVerified, recount,
+} from './daySync.js';
 import { carriedMeta, leaveDay } from './taskMeta.js';
 
 export const BACKLOG_PARENT_PAGE = 'backlog';
@@ -220,12 +223,24 @@ export async function appendItemsToDay(date, entries, isAuthenticated) {
   if (isAuthenticated) {
     const response = await getList({ parent_page: 'dashboard', date }); // throws on failure
     const data = response && response.data;
-    if (data && Array.isArray(data.lists)) base = data.lists;
+    // T-039: unsent edits of that day stay if they win against the backend copy (reconcileDay);
+    // if the backend copy wins they are kept aside as for any load
+    const outcome = reconcileDay(stored, data);
+    if (outcome !== 'local' && outcome !== 'none' && outcome !== 'same') applyReconcile(date, outcome, stored, data);
+    if (outcome !== 'local' && data && Array.isArray(data.lists)) base = data.lists;
   }
   const lists = entries.reduce((acc, { item, into }) => addItemToLists(acc, item, into), base);
+  if (!isAuthenticated) {
+    const listObject = localEditCopy(date, lists);
+    localStorage.setItem(dayStorageKey(date), JSON.stringify(listObject));
+    return listObject;
+  }
   const listObject = buildListObject(date, lists);
-  if (isAuthenticated) await createList(listObject); // backend first: a local-only change would be
-  //                                                    replaced by the backend copy on next load
-  localStorage.setItem(dayStorageKey(date), JSON.stringify(listObject));
+  // backend first: if the save fails nothing changes (the caller says so and keeps the task)
+  const response = await createList(listObject);
+  const savedTs = (response && response.data && response.data.timestamp) || listObject.timestamp;
+  localStorage.setItem(dayStorageKey(date), JSON.stringify(backendCopy(date, lists, savedTs)));
+  markVerified(date);
+  recount();
   return listObject;
 }

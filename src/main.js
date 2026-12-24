@@ -6,6 +6,7 @@ import router from './router';
 import axios from 'axios';
 import { startTokenRefreshTimer } from './axios';
 import { startReviewSync } from './studyOffline/reviewSync';
+import { startDaySync } from './daySync';
 
 axios.defaults.withCredentials = true;
 
@@ -20,4 +21,5 @@ store.dispatch('checkAuth').finally(() => {
 	app.mount('#app');
 	startTokenRefreshTimer();
 	startReviewSync(); // T-019: send flashcard reviews queued while offline
+	startDaySync(); // T-039: send dashboard days whose save failed (or was made offline)
 });

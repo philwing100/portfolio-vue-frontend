@@ -2,9 +2,16 @@
 // Dashboard and the Board page (T-011).
 //
 // - localStorage cache per day (`dashboard-list-object:<date>`), shown immediately
-// - backend refresh when logged in; the backend copy wins when it differs
+// - backend refresh when logged in. A synced local copy is replaced by the backend's when they
+//   differ. A copy with unsent edits (`synced: false`, T-039) stays and is re-sent if the backend
+//   still has the copy it was based on (or an older one); if the backend's is newer it wins and
+//   the local copy is kept under `dashboard-list-conflict:<date>` (rules: `reconcileDay` in
+//   ../daySync.js)
 // - backend saves are debounced per date and held until that date's backend data has
-//   loaded, so a default/empty list created while loading can't overwrite it (T-007)
+//   loaded, so a default/empty list created while loading can't overwrite it (T-007). A failed
+//   load keeps them held and is retried with back-off (5 s -> 60 s); the day stays editable
+// - a failed save is retried by ../daySync.js (back-off, online, tab visible, app start, day
+//   opened); only the newest copy of a day is sent. The status pill shows what isn't saved yet
 // - recurring-task instances are added once the day has loaded (T-006)
 // - items get stable ids, and a host with `exportSync` is told about each backend save (T-010)
 // - items get `createdAt` (T-012); recurring-rule stats follow the day's instances; unfinished
@@ -15,57 +22,22 @@
 
 import { mapState } from 'vuex';
 import { getTodayDate } from '../date.js';
-import { getList, createList } from '../api.js';
+import { getList } from '../api.js';
 import { loadRules, loadLocal, applyRules, saveRules, recordCreated, reconcileOutcomes } from '../recurring.js';
 import { ensureItemIds } from '../itemIds.js';
 import { ensureCreatedAt, leaveDay } from '../taskMeta.js';
 // (backlog.js imports this module too; the cycle is fine: only functions are used, at call time)
 import { loadBacklog, saveBacklog, backlogItemFromDayItem, appendItemsToDay } from '../backlog.js';
+import {
+  DASHBOARD_LIST_STORAGE_PREFIX, dayStorageKey, readStoredDay, normalizeLists, buildListObject,
+  localEditCopy, reconcileDay, applyReconcile, saveDay, waitForSave, markVerified, setLoadPending,
+  subscribeDaySync, noteFailure, recount, flushUnsynced, retryDelay, isUnsynced,
+} from '../daySync.js';
 
-export const DASHBOARD_LIST_STORAGE_PREFIX = 'dashboard-list-object:';
+// (re-exported: backlog.js, googleCalendarExport.js and older code import them from here)
+export { DASHBOARD_LIST_STORAGE_PREFIX, dayStorageKey, readStoredDay, normalizeLists, buildListObject };
+
 const BACKEND_SAVE_DELAY_MS = 1500;
-
-// date -> promise of the backend save in flight for it. Shared by every page using this mixin,
-// so a page that opens a day right after another page saved it (e.g. leaving the dashboard
-// flushes its pending save, then the board page loads the same day) waits for that save
-// instead of loading the older backend copy and replacing the newer local one with it.
-const inFlightSaves = new Map();
-
-export function dayStorageKey(date) {
-  return `${DASHBOARD_LIST_STORAGE_PREFIX}${date}`;
-}
-
-/** The stored list object for `date` from localStorage, or null. */
-export function readStoredDay(date) {
-  try {
-    const raw = localStorage.getItem(dayStorageKey(date));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.lists)) return null;
-    return parsed;
-  } catch (error) {
-    console.warn('Failed to read stored dashboard list:', error);
-    return null;
-  }
-}
-
-export function normalizeLists(lists) {
-  return (Array.isArray(lists) ? lists : []).map((list, index) => ({
-    title: list.title || `List ${index + 1}`,
-    items: Array.isArray(list.items) ? list.items : [],
-    visible: list.visible !== false,
-    color: list.color || '#2196f3',
-  }));
-}
-
-export function buildListObject(date, lists, timestamp) {
-  return {
-    parent_page: 'dashboard',
-    date,
-    lists,
-    timestamp: timestamp || new Date().toISOString(),
-  };
-}
 
 export default {
   data() {
@@ -77,8 +49,12 @@ export default {
       pendingSaves: {},        // date -> list object waiting for its timer
       // Backend saves are held per date until that date's backend data has loaded, so the
       // default list the UI creates while loading can't overwrite the real saved lists.
-      backendLoaded: {},  // date -> true once refreshFromBackend finished for it
+      backendLoaded: {},  // date -> true once refreshFromBackend succeeded for it
       heldSaves: {},      // date -> list object waiting for the backend load
+      loadRetryTimers: {}, // date -> timer retrying a failed backend load (T-039)
+      loadRetrySteps: {},  // date -> failed loads in a row (back-off step)
+      loadsInFlight: {},   // date -> true while refreshFromBackend runs for it
+      loadHeld: {},        // date -> true while daySync leaves the date's unsent copy to this page
       recurringSynced: false, // recurring-task rules fetched from the backend this visit (T-006)
       recurringStatsKey: null, // what the recurring stats were last reconciled for (T-012)
       dayActionBusy: false,    // a move to the backlog / roll-over is running (T-012)
@@ -104,6 +80,7 @@ export default {
         this.dayActionError = '';
         await this.persistDateState(oldDate);
         this.clearDashboardState();
+        this.releaseDayLoad(oldDate);
       }
 
       if (newDate) {
@@ -132,27 +109,9 @@ export default {
     normalizeLists(lists) {
       return normalizeLists(lists);
     },
+    /** Send the day's newest unsent copy now (../daySync.js; serialised per date). */
     sendBackendSave(listObject) {
-      const date = listObject.date;
-      const previous = inFlightSaves.get(date) || Promise.resolve();
-      const run = previous.then(async () => {
-        try {
-          await this.$store.dispatch('checkAuth');
-          await createList(listObject);
-          if (this.exportSync) this.exportSync.notifySaved(date); // T-010 (the Dashboard's export sync)
-          console.info('[dashboard] saved lists to backend (debounced)', {
-            date,
-            timestamp: listObject.timestamp,
-          });
-        } catch (error) {
-          console.warn('Failed to persist dashboard state to backend:', error);
-        }
-      });
-      inFlightSaves.set(date, run);
-      run.then(() => {
-        if (inFlightSaves.get(date) === run) inFlightSaves.delete(date);
-      });
-      return run;
+      return saveDay(listObject.date);
     },
     scheduleBackendSave(listObject) {
       // If the user is not authenticated, we still persist to
@@ -225,13 +184,15 @@ export default {
         // Saving anyway: older items get `createdAt` now (T-012). The items are the ones in
         // dailyLists, so the watcher sees the change; its persist then finds nothing new.
         ensureCreatedAt(normalized);
-        const listObject = this.buildListObject(date, normalized);
+        // marked unsent (T-039) until the backend confirms it
+        const listObject = localEditCopy(date, normalized);
 
         localStorage.setItem(this.getStorageKey(date), JSON.stringify(listObject));
         console.info('[dashboard] saved lists to localStorage', {
           date,
           timestamp: listObject.timestamp,
         });
+        recount();
 
         this.scheduleBackendSave(listObject);
       } catch (error) {
@@ -260,75 +221,103 @@ export default {
 
       return false;
     },
-    // Called when a date's backend load is done. If the backend had lists for the date they
-    // win (they were just applied), so a save held during loading is dropped; otherwise the
-    // held save (e.g. a new list for an empty day) goes ahead.
-    finishBackendLoad(date, backendHadLists) {
+    // Called when a date's backend load succeeded. A save held during loading is dropped: the
+    // stored copy is what counts now. If the unsent local copy won (or the backend had nothing
+    // and there is an unsent copy), it is saved like any edit (debounced, newest copy).
+    finishBackendLoad(date, outcome) {
       this.backendLoaded[date] = true;
-      const held = this.heldSaves[date];
       delete this.heldSaves[date];
-      if (held && !backendHadLists) this.scheduleBackendSave(held);
+      markVerified(date);
+      this.setDayHeld(date, false);
+      if (outcome === 'local') this.scheduleBackendSave(this.getStoredList(date) || { date });
     },
+    /** Loads `date` from the backend (logged in). Resolves true when it loaded. */
     async refreshFromBackend(date) {
       // When the user is not authenticated, we rely solely on
       // localStorage and skip backend calls.
       if (!this.isAuthenticated) {
-        return;
+        return false;
       }
+      if (this.loadsInFlight[date]) return false;
+      this.loadsInFlight[date] = true;
+      // until it loads, the retry loop in daySync leaves this day to us (T-007)
+      if (!this.backendLoaded[date]) this.setDayHeld(date, true);
 
-      let backendHadLists = false;
+      let data;
       try {
-        await inFlightSaves.get(date); // see inFlightSaves
+        await waitForSave(date); // a save of this day still in flight (e.g. from another page)
         await this.$store.dispatch('checkAuth');
         const response = await getList({ parent_page: 'dashboard', date });
-        const data = response && response.data;
-
-        if (data && Array.isArray(data.lists)) {
-          backendHadLists = true;
-          const normalized = this.normalizeLists(data.lists);
-          const stored = this.getStoredList(date);
-          const storedLists = stored && Array.isArray(stored.lists)
-            ? this.normalizeLists(stored.lists)
-            : null;
-
-          if (storedLists && this.areListsEqual(normalized, storedLists)) {
-            if (!this.extractTimestamp(stored)) {
-              const listObject = this.buildListObject(
-                date,
-                storedLists,
-                this.extractTimestamp(data)
-              );
-              localStorage.setItem(this.getStorageKey(date), JSON.stringify(listObject));
-              console.info('[dashboard] saved lists to localStorage (timestamp backfill)', {
-                date,
-                timestamp: listObject.timestamp,
-              });
-            }
-            return;
-          }
-
-          this.dailyLists = normalized;
-          const listObject = this.buildListObject(
-            date,
-            normalized,
-            this.extractTimestamp(data)
-          );
-          localStorage.setItem(this.getStorageKey(date), JSON.stringify(listObject));
-          console.info('[dashboard] loaded lists from backend', {
-            date,
-            timestamp: listObject.timestamp,
-          });
-        }
+        data = response && response.data;
       } catch (error) {
+        // T-039: not loaded. Held saves stay held (the default list must not replace the day);
+        // the day stays editable from the local copy and the load is retried.
         console.warn('Failed to refresh dashboard lists:', error);
-      } finally {
-        this.finishBackendLoad(date, backendHadLists);
+        this.loadsInFlight[date] = false;
+        noteFailure({ scheduleRetry: false });
+        this.scheduleLoadRetry(date);
+        return false;
       }
+      this.loadsInFlight[date] = false;
+      clearTimeout(this.loadRetryTimers[date]);
+      delete this.loadRetryTimers[date];
+      delete this.loadRetrySteps[date];
+
+      const stored = this.getStoredList(date);
+      const outcome = reconcileDay(stored, data);
+      const shown = applyReconcile(date, outcome, stored, data);
+      if (shown && date === this.currentDate) {
+        this.dailyLists = shown;
+        console.info('[dashboard] loaded lists from backend', { date, timestamp: this.extractTimestamp(data) });
+      } else if (outcome === 'local') {
+        console.info('[dashboard] kept unsent local lists (newer than the backend copy)', { date });
+      }
+      this.finishBackendLoad(date, outcome);
+      return true;
+    },
+    /** Retry a failed load of the open day: 5 s, doubling to 60 s (and on online / tab visible). */
+    scheduleLoadRetry(date) {
+      clearTimeout(this.loadRetryTimers[date]);
+      delete this.loadRetryTimers[date];
+      if (this.dayListsUnmounted || !this.isAuthenticated || date !== this.currentDate) return;
+      const step = this.loadRetrySteps[date] || 0;
+      this.loadRetrySteps[date] = step + 1;
+      this.loadRetryTimers[date] = setTimeout(() => {
+        delete this.loadRetryTimers[date];
+        this.retryDayLoad(date);
+      }, retryDelay(step));
+    },
+    retryDayLoad(date) {
+      clearTimeout(this.loadRetryTimers[date]);
+      delete this.loadRetryTimers[date];
+      if (this.dayListsUnmounted || date !== this.currentDate || this.backendLoaded[date] || this.loadsInFlight[date]) return;
+      this.dayLoad = this.refreshFromBackend(date).then((loaded) => {
+        if (loaded) return this.applyRecurringTasks(date);
+        return undefined;
+      });
+    },
+    setDayHeld(date, held) {
+      if (!!this.loadHeld[date] === held) return;
+      if (held) this.loadHeld[date] = true;
+      else delete this.loadHeld[date];
+      setLoadPending(date, held);
+    },
+    /** Stop loading `date` (left the day or the page); daySync sends its unsent copy from now on. */
+    releaseDayLoad(date) {
+      clearTimeout(this.loadRetryTimers[date]);
+      delete this.loadRetryTimers[date];
+      delete this.loadRetrySteps[date];
+      if (!this.loadHeld[date]) return;
+      this.setDayHeld(date, false);
+      delete this.heldSaves[date];
+      if (isUnsynced(this.getStoredList(date))) flushUnsynced({ reason: 'left-day' });
     },
     async loadDateState(date) {
       this.hydrateFromLocalStorage(date);
-      await this.refreshFromBackend(date);
-      await this.applyRecurringTasks(date);
+      const loaded = await this.refreshFromBackend(date);
+      // Logged in, recurring instances wait for the day's backend data (a failed load retries and
+      // adds them then), so they can't be mixed into a default list saved over the real day.
+      if (loaded || !this.isAuthenticated) await this.applyRecurringTasks(date);
     },
     // Add today's/future recurring-task instances to the day once its data has loaded (T-006).
     async applyRecurringTasks(date) {
@@ -458,13 +447,35 @@ export default {
     },
   },
   mounted() {
+    this.dayListsUnmounted = false;
+    this.unsubscribeDaySync = subscribeDaySync({
+      onSaved: (date) => {
+        if (this.exportSync) this.exportSync.notifySaved(date); // T-010 (the Dashboard's export sync)
+      },
+      // the retry loop stored the backend's copy of a day (or a kept-aside copy was restored)
+      onReplaced: (date) => {
+        if (date === this.currentDate) this.hydrateFromLocalStorage(date);
+      },
+      // online again / tab visible / Retry: try a failed load of the open day now
+      onWake: () => {
+        const date = this.currentDate;
+        if (date && this.isAuthenticated && !this.backendLoaded[date]) {
+          delete this.loadRetrySteps[date];
+          this.retryDayLoad(date);
+        }
+      },
+    });
     this.dayLoad = this.loadDateState(this.currentDate);
   },
   // `unmounted`, not `beforeUnmount`: child components (ListElement) send their last
   // (debounced) edit while they unmount, which is after the parent's beforeUnmount. Save it,
   // then send pending backend saves now instead of dropping them.
   unmounted() {
+    this.dayListsUnmounted = true;
+    if (this.unsubscribeDaySync) this.unsubscribeDaySync();
     if (this.currentDate) this.persistDateState(this.currentDate);
     this.flushBackendSaves();
+    Object.keys(this.loadRetryTimers).forEach((date) => clearTimeout(this.loadRetryTimers[date]));
+    Object.keys(this.loadHeld).forEach((date) => this.releaseDayLoad(date));
   },
 };
