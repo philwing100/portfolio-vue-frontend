@@ -4,6 +4,8 @@
   <div
     v-if="isOpen"
     class="modal-overlay"
+    :class="{ 'modal-overlay--sheet': placement === 'sheet' }"
+    :style="placement === 'sheet' ? { '--sheet-keyboard-inset': `${keyboardInset}px` } : null"
     @mousedown.self="backdropPressed = true"
     @click.self="onBackdropClick"
   >
@@ -19,6 +21,7 @@
       @keydown="dialog.onKeydown"
     >
       <div class="modal-header">
+        <span v-if="placement === 'sheet'" class="modal-grab-bar" aria-hidden="true"></span>
         <BaseButton
           variant="ghost"
           class="close-button"
@@ -59,6 +62,10 @@ export default {
     persistent: { type: Boolean, default: false },
     // accessible name when there is no header slot
     label: { type: String, default: 'Dialog' },
+    // 'center' (default) or 'sheet': docked to the bottom on phones (≤ 768 px), centred above (T-055)
+    placement: { type: String, default: 'center', validator: (v) => ['center', 'sheet'].includes(v) },
+    // CSS selector of the element to focus on open (default: the first focusable one, the ×)
+    initialFocus: { type: String, default: '' },
   },
   emits: ['close'],
   data() {
@@ -66,7 +73,11 @@ export default {
     return {
       titleId: `modal-title-${nextId}`,
       backdropPressed: false,
-      dialog: createDialog({ onEscape: () => this.$emit('close') }),
+      keyboardInset: 0, // px of the screen the on-screen keyboard covers (sheet placement)
+      dialog: createDialog({
+        onEscape: () => this.$emit('close'),
+        initialFocus: (root) => (this.initialFocus ? root.querySelector(this.initialFocus) : null),
+      }),
     };
   },
   watch: {
@@ -75,13 +86,33 @@ export default {
       handler(open) {
         if (open) this.$nextTick(() => this.dialog.open(this.$refs.dialog));
         else this.dialog.close();
+        this.watchKeyboard(open && this.placement === 'sheet');
       },
     },
   },
   beforeUnmount() {
     this.dialog.close();
+    this.watchKeyboard(false);
   },
   methods: {
+    /** Sheet: keep the footer above the on-screen keyboard (it shrinks the visual viewport only). */
+    watchKeyboard(on) {
+      const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+      if (!vv) return;
+      if (on && !this.onViewport) {
+        this.onViewport = () => {
+          this.keyboardInset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+        };
+        vv.addEventListener('resize', this.onViewport);
+        vv.addEventListener('scroll', this.onViewport);
+        this.onViewport();
+      } else if (!on && this.onViewport) {
+        vv.removeEventListener('resize', this.onViewport);
+        vv.removeEventListener('scroll', this.onViewport);
+        this.onViewport = null;
+        this.keyboardInset = 0;
+      }
+    },
     onBackdropClick() {
       // only a press that started on the backdrop: dragging out of a text field mustn't close it
       const pressed = this.backdropPressed;
@@ -176,6 +207,61 @@ export default {
   background-color: var(--secondaryColor);
   border-radius: 0 0 0.5rem 0.5rem;
   flex-shrink: 0;
+}
+
+/* placement="sheet" (T-055): a bottom sheet on phones, the normal centred dialog above */
+.modal-grab-bar {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .modal-overlay--sheet {
+    align-items: flex-end;
+    box-sizing: border-box;
+    padding-bottom: var(--sheet-keyboard-inset, 0px);
+  }
+
+  .modal-overlay--sheet .modal-content {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(90dvh - var(--sheet-keyboard-inset, 0px));
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    box-shadow: 0 -0.25rem 0.75rem rgba(0, 0, 0, 0.3);
+  }
+
+  .modal-overlay--sheet .modal-header {
+    position: relative;
+    padding: 1.25rem 1rem 0.75rem;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .modal-overlay--sheet .modal-header .close-button {
+    width: var(--tap-target-min);
+    height: var(--tap-target-min);
+    min-height: var(--tap-target-min);
+  }
+
+  .modal-overlay--sheet .modal-grab-bar {
+    display: block;
+    position: absolute;
+    top: 0.4rem;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 3rem;
+    height: 0.3rem;
+    border-radius: 999px;
+    background-color: var(--accentColor);
+    opacity: 0.35;
+  }
+
+  .modal-overlay--sheet .modal-body {
+    padding: 1rem;
+  }
+
+  .modal-overlay--sheet .modal-footer {
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    border-radius: 0;
+  }
 }
 
 .fade-enter-active,
