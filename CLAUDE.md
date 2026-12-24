@@ -169,7 +169,7 @@ Edited via the Settings page with `vue-color` color pickers.
 | `token` | JWT string |
 | `siteColors` | `{ primary, secondary, accent }` (CSS colours; `App.vue` applies them to `:root` on start) |
 | `lifecalendar-birth-date` | Birth date for Stats page |
-| `pomodoro_state` | Timer state (duration, mode, timestamps) |
+| `pomodoro_state` | Timer state (duration, mode, timestamps); written by `Pomodoro.vue` and `PiP.vue` on every state broadcast, read on start so a reload keeps the timer (T-038) |
 | `dashboard-list-object:YYYY-MM-DD` | Cached task list per day |
 | `dashboard:calendarView` | Dashboard view: `day` / `week` / `month` |
 | `board:view` | Board page view: `board` / `backlog` |

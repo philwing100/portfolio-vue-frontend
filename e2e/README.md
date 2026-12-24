@@ -44,6 +44,10 @@ Data backup (T-035): `e2e/data-export.spec.js`. `mock-api.js` answers `GET /expo
 and the fake's habits (T-036 `mockApi.setStreaks`) by default (`mockApi.exportBody()`); override with `mockApi.on('GET', '/export', ...)`. Read a download with
 `page.waitForEvent('download')` + `download.path()`.
 
+Pomodoro (T-038): `e2e/pomodoro.spec.js`, desktop only (the dashboard hides the timer on phones). It uses
+`page.clock.install` + `runFor`; after install the page clock also moves in real time, so readings after a
+reload are checked to within a few seconds (`expectAbout`).
+
 ## Mobile layout check (T-025)
 
 The `mobile` project (Pixel 7, 412 x 915) proves things *work* on a phone; `expectFitsMobile`
