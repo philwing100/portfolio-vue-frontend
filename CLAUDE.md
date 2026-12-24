@@ -193,7 +193,8 @@ Edited via the Settings page with `vue-color` color pickers.
 | `dashboard-list-conflict:YYYY-MM-DD` | T-039: unsent local edits of a day kept aside when the backend's copy won on load (one per day; `keptAt`, `backendTimestamp`). "Use my version" in the notice restores it |
 | `dashboard:calendarView` | Dashboard view: `day` / `week` / `month` |
 | `board:view` | Board page view: `board` / `backlog` |
-| `backlog` | `{ items: [{ id, textString, createdAt, description?, attempts?, history?, source? }], updatedAt, ordered }` — backlog tasks in display order (`src/backlog.js`; `ordered: true` since T-058, an older copy is sorted newest first once on load) |
+| `backlog` | `{ items: [{ id, textString, createdAt, iterationId?, description?, attempts?, history?, source? }], iterations: [{ id, name?, goal?, state?, closedAt?, summary? }], updatedAt, ordered }` — backlog tasks in display order (`src/backlog.js`; `ordered: true` since T-058, an older copy is sorted newest first once on load); `iterations` = week metadata (T-068) |
+| `backlog:collapsed` | `{ [sectionKey]: true }` — collapsed backlog sections (`wk-YYYY-MM-DD` weeks, `backlog`), T-068 |
 | `sidebar:desktop` | `{ open, width }` desktop sidebar state (migrates legacy `isSideBarExtended`) |
 | `recurring-tasks` | `{ rules, ledger, stats, updatedAt }` local copy of recurring-task rules (+ per-rule stats, T-012) |
 | `pomodoro_show_pip` | Pomodoro picture-in-picture preference |
@@ -253,6 +254,23 @@ Two views (switch top right, remembered in `board:view`):
   description (**Notes** expands the row), or move onto today / a day of the current week. Stored by `src/backlog.js` as list object `parent_page: 'backlog'`,
   date `2000-01-01` (+ localStorage `backlog`, newer copy wins). Moving to a day that isn't open loads that day
   first (backend when logged in) so nothing is overwritten; on failure the task stays in the backlog.
+- **Weekly iterations (T-068, `src/backlogIterations.js`, re-exported by `backlog.js`):** the Backlog view is a
+  list of collapsible sections: past weeks that still have planned tasks ("Ended"), **This week**, **Next week**,
+  later weeks with tasks (or planned with **+ Plan a later week**, a `DateInput`), then the unplanned **Backlog**.
+  A backlog item planned into a week (no day yet) has `iterationId` = `wk-` + that week's Monday
+  (`iterationIdFor(date)`, `iterationRange(id)`), so the plan survives even if the metadata is lost; no
+  `iterationId` (or an unknown one) = the Backlog section. Week metadata `{ id, name?, goal?, state?, closedAt?,
+  summary? }` (state/summary for T-073) is `backlog.iterations`, saved as `lists[1]` ('Iterations', hidden) of the
+  same backlog list object (one save, newer wins). `iterationId` is never carried onto day items. Each section
+  shows its slice of the one item array (= rank, T-058): drag a row within or between sections (one vuedraggable
+  `group`, long press on phones) or use **Move to** in the expanded row (weeks: bottom, Backlog: top); Alt+↑/↓ move
+  within the section. `planItems(items, ids, iterationId, index)` does all moves. Headers (name, dates, count,
+  goal; **Edit** renames / sets the goal, blank name = the default "This week" / "Next week" / "Week of 11 Jan")
+  stick while their section scrolls by; collapsed sections are remembered in localStorage `backlog:collapsed`.
+  Each section ends with **+ Create task** (inline field: Enter adds at the bottom and keeps it open, Escape or
+  leaving it empty closes it; pasting several lines offers "Add N tasks?", one per line, max 50, bullets
+  removed). The header Add field still adds to the top of the Backlog. Weekly only (two-week iterations would
+  need ids not derived from a Monday). Spec: `e2e/backlog-iterations.spec.js`.
 - **Search and quick filters (T-059):** `KanbanComponents/BoardFilterBar.vue` under the top row on both views: Search
   (title + description, any case), chips **Has notes**, **Missed before** (attempts > 0), **Hide done** and a **List**
   `Dropdown` (Board view only), "N of M tasks" (`role="status"`) and **Clear** when a filter is on; "/" focuses the

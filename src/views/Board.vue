@@ -60,6 +60,7 @@
         <BacklogView
           v-else
           :items="backlog.items"
+          :iterations="backlog.iterations"
           :busyId="busyId"
           :error="error"
           :notice="notice"
@@ -68,7 +69,9 @@
           @delete="(item) => (pendingDelete = item)"
           @schedule="moveToDay"
           @update-description="updateDescription"
-          @reorder="commitBacklog"
+          @plan="planBacklog"
+          @create="createInSection"
+          @update-iteration="updateIteration"
           @open="openBacklogSheet"
         />
       </div>
@@ -127,6 +130,7 @@ import { addDays, describeDate, getTodayDate, timeToMinutes } from '../date.js';
 import {
   loadLocalBacklog, loadBacklog, saveBacklog, newBacklogItem,
   dayItemFromBacklog, addItemToLists, appendItemToDay, newDayTask, removeItemsFromDay, appendItemsToDay,
+  planItems, setIterationMeta,
 } from '../backlog.js';
 import { KANBAN_COLUMNS, itemStatus } from '@/components/KanbanComponents/KanbanBoard.vue';
 import { setDescription, touch, setComplete, leaveDay, metaLine, repeatLabel } from '../taskMeta.js';
@@ -340,10 +344,25 @@ export default {
         return next;
       }));
     },
-    /** Show `items` now and save them (local + backend). */
-    commitBacklog(items) {
-      this.backlog = { items, updatedAt: new Date().toISOString() };
+    /** Show `items` (and the iteration metadata, T-068) now and save them (local + backend). */
+    commitBacklog(items, iterations = this.backlog.iterations || []) {
+      this.backlog = { ...this.backlog, items, iterations, updatedAt: new Date().toISOString() };
       return saveBacklog(this.backlog, this.isAuthenticated);
+    },
+    /** T-068 (and T-058): put these backlog items at `index` of a week's section (null = the Backlog). */
+    planBacklog(ids, iterationId, index) {
+      this.commitBacklog(planItems(this.backlog.items, ids, iterationId, index, this.backlog.iterations));
+    },
+    /** T-068 inline create: new tasks at the bottom of a section (null = the Backlog). */
+    createInSection(texts, iterationId) {
+      this.error = '';
+      this.notice = '';
+      const created = texts.map((text) => newBacklogItem(text));
+      this.commitBacklog(planItems([...created, ...this.backlog.items], created.map((i) => i.id), iterationId, Infinity, this.backlog.iterations));
+    },
+    /** T-068: rename a week / set its goal (blank name = the default name). */
+    updateIteration(id, patch) {
+      this.commitBacklog(this.backlog.items, setIterationMeta(this.backlog.iterations, id, patch));
     },
     addToBacklog(text) {
       this.error = '';
@@ -672,7 +691,7 @@ export default {
   }
   /* room to scroll the last card / row out from under the + button */
   .board-page :deep(.kanban-cards),
-  .board-page :deep(.backlog-items) { padding-bottom: 5rem; }
+  .board-page :deep(.backlog-scroll) { padding-bottom: 5rem; }
 }
 .board-notice { opacity: 0.85; }
 </style>
