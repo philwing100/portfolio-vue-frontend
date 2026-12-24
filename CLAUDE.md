@@ -164,6 +164,8 @@ CSS custom properties on `:root`: `--primaryColor`, `--secondaryColor`, `--accen
 Persisted in `localStorage('siteColors')` as JSON. Applied on app mount.  
 `--tap-target-min` (44px, `globals.css`): minimum size for buttons/links on phones (`@media (max-width: 768px)`); the e2e mobile check (`expectFitsMobile`, `e2e/README.md`) fails under 40px.  
 Design tokens (T-037, `globals.css`, fixed, not user-editable): `--color-danger` / `--color-danger-hover` / `--color-on-danger`, `--color-success`, `--color-error-text` (error text on dark backgrounds), `--color-focus` (focus rings); `--radius-sm|md|lg`; `--space-1`…`--space-5`; `--font-size-sm|md|lg`. JS colour values live in `src/theme.js` (`DEFAULT_ITEM_COLOR` = the default list/event colour, `DANGER_COLOR`, `SUCCESS_COLOR`). Don't hard-code those colours anywhere else: `e2e/no-hardcoded-colors-unit.spec.js` fails. Buttons are `BaseButton`, modals `GenericModal` (`src/components/UI.md`).  
+
+Every `var(--name)` must be defined (a token here, `--primaryColor` / `--secondaryColor` / `--accentColor` from Settings, or the component's own `--name:` / `:style` key); `e2e/css-variables-unit.spec.js` fails otherwise. There is no `--primary`: use `--primaryColor` (T-047).
 Edited via the Settings page with `vue-color` color pickers.
 
 ---

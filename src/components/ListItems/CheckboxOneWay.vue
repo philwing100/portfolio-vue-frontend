@@ -79,7 +79,7 @@ export default {
   width: 1.5625rem;
   height: 1.5625rem;
   background-color: var(--secondaryColor);
-  border: 0.125rem solid var(--primary);
+  border: 0.125rem solid var(--primaryColor);
   border-radius: 0.3125rem;
   cursor: pointer;
   user-select: none;
@@ -87,7 +87,7 @@ export default {
 }
 
 .pretty-button:hover {
-  background-color: var(--primary);
+  background-color: var(--primaryColor);
   border-color: var(--accentColor);
 }
 

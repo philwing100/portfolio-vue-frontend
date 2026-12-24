@@ -386,24 +386,12 @@ export default {
 </script>
 
 <style scoped>
-.signup-container {
-  background-color: var(--primary);
-  color: var(--accentColor);
-  padding: 2rem;
-  border-radius: 0.5rem;
-}
-
 button {
   background-color: var(--accentColor);
-  color: var(--primary);
+  color: inherit; /* was var(--primary), which isn't defined, so it already inherited */
   border: 0.0625rem solid var(--secondaryColor);
   padding: 0.5rem 1rem;
   border-radius: 0.25rem;
   cursor: pointer;
-}
-
-.message {
-  margin-top: 0.625rem;
-  color: var(--accentColor);
 }
 </style>

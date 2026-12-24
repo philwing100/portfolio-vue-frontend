@@ -55,16 +55,6 @@
   outline: none;
 }
 
-.drag-button {
-  padding: 0.25rem;
-  background-color: var(--accentColor);
-  color: var(--primary);
-  border: none;
-  border-radius: 0.25rem;
-  cursor: pointer;
-  margin-right: 0.25rem;
-}
-
 /* Styles for dragging */
 .ListItem li {
   cursor: move;

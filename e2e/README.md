@@ -64,7 +64,8 @@ bottom, saves a colour and opens the car audio test.
 UI consistency (T-037): `e2e/ui-consistency.spec.js` (both projects) checks that every `BaseButton` of one
 variant and size has the same computed look across pages, and the dialog rules for each modal
 (`expectDialogRules`: role=dialog + name, focus in, Tab trapped, Escape closes and returns focus, backdrop closes
-unless `persistent`). `e2e/no-hardcoded-colors-unit.spec.js` (Node only) fails on the old colour literals in `src/`.
+unless `persistent`). `e2e/no-hardcoded-colors-unit.spec.js` (Node only) fails on the old colour literals in `src/`. `e2e/css-variables-unit.spec.js`
+(Node only, T-047) fails on a `var(--name)` with no fallback that nothing in `src/` defines.
 
 Undo for deletes (T-034): `e2e/undo-delete.spec.js` (UI, both projects) and `e2e/toast-unit.spec.js` (Node-only
 unit tests of `src/toast.js` with a fake clock, desktop project only). Toasts are `getByTestId('toast')` inside
