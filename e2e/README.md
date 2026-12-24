@@ -43,6 +43,10 @@ Data backup (T-035): `e2e/data-export.spec.js`. `mock-api.js` answers `GET /expo
 and the fake's habits (T-036 `mockApi.setStreaks`) by default (`mockApi.exportBody()`); override with `mockApi.on('GET', '/export', ...)`. Read a download with
 `page.waitForEvent('download')` + `download.path()`.
 
+Undo for deletes (T-034): `e2e/undo-delete.spec.js` (UI, both projects) and `e2e/toast-unit.spec.js` (Node-only
+unit tests of `src/toast.js` with a fake clock, desktop project only). Toasts are `getByTestId('toast')` inside
+`toast-host`; let one expire with `page.clock.runFor(...)` (default 6 s; hovering or focusing it pauses the timer).
+
 ## Mobile layout check (T-025)
 
 The `mobile` project (Pixel 7, 412 x 915) proves things *work* on a phone; `expectFitsMobile`
