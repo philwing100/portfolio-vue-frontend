@@ -97,3 +97,25 @@ It fails with a list of offending elements (kind, a short selector path and text
 - Wait for the page to finish rendering before calling it (it waits for fonts and two animation
   frames, not for data).
 - Self-test: `e2e/mobile-layout.spec.js` (hand-written pages, including a deliberately too-wide one).
+
+## Accessibility check (T-041)
+
+`expectNoA11yViolations(page, { include, exclude, disableRules, name })` (`e2e/support/a11y.js`) runs
+axe-core (`@axe-core/playwright`) with the WCAG 2.0/2.1 A + AA and best-practice rules and fails on
+**serious** or **critical** violations, listing each rule, help URL and offending selectors. Every
+page's full result (any impact) is attached to the report as `<name>.json`; `A11Y_REPORT=1` also
+prints it.
+
+```js
+const { expectNoA11yViolations, USER_COLOURS } = require('./support/a11y');
+await expectNoA11yViolations(page, { name: 'board', exclude: USER_COLOURS });
+```
+
+- No rule is switched off app-wide. Known issues that need a design decision are documented in
+  `support/a11y.js` with the ticket that fixes them, and specs opt out only for the elements
+  involved: `USER_COLOURS` (text in a user-picked list colour), `THIRD_PARTY` (vue-color's picker),
+  and the task row's grey `:hover` background (specs move the mouse away first).
+- Only the default theme is checked (contrast with user-picked theme colours can't be guaranteed).
+- Specs: `e2e/a11y.spec.js` (every page, desktop + mobile), `e2e/icons.spec.js` (icons render, every
+  button is named, no `<i class="fa">` in `src/`, keyboard: project cards, About Me sections, list
+  dropdown, task checkbox, Study tab order and deck menu).

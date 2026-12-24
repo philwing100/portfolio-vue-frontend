@@ -19,7 +19,7 @@ Read your caveman skill.
 | Framework | Vue 3 + Vue Router 4 + Vuex 4 |
 | UI | Plain Vue components and CSS (no UI library; Vuetify was installed but unused and removed in T-014) |
 | HTTP | Axios (with auth interceptors) |
-| Icons | FontAwesome 6 |
+| Icons | FontAwesome 6 SVG (`<font-awesome-icon>`, all icons registered in `src/icons.js`; no icon font/CDN, see `src/components/UI.md`) |
 | Drag-and-drop | vuedraggable |
 | Build | Webpack 5 via Vue CLI 5 (maintenance mode), Node 26 (`engines`, `.nvmrc`) |
 | Other | lodash, vue-color |
