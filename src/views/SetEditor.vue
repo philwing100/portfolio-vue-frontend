@@ -6,7 +6,7 @@
       <h1 class="editor-title">{{ isEdit ? 'Edit Set' : 'New Set' }}</h1>
       <div class="header-actions">
         <button v-if="isEdit" class="header-btn study-btn" @click="studySet">▶ Study</button>
-        <button v-if="isEdit" class="header-btn delete-btn" @click="confirmDelete">🗑</button>
+        <button v-if="isEdit" type="button" class="header-btn delete-btn" aria-label="Delete set" title="Delete set" @click="confirmDelete">🗑</button>
       </div>
     </div>
 
@@ -39,7 +39,7 @@
                     placeholder="Back"
                     rows="2"
                   />
-                  <button class="icon-btn" @click="removeCard(i)" title="Remove card">✕</button>
+                  <button type="button" class="icon-btn" @click="removeCard(i)" :aria-label="`Remove card ${i + 1}`" title="Remove card">✕</button>
                 </div>
 
                 <button class="add-card-btn" @click="addCard">+ Add Card</button>

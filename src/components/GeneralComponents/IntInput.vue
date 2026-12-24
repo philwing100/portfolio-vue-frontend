@@ -1,15 +1,20 @@
 <template>
     <div class="int-input-container">
-        <label v-if="label">{{ label }}</label>
+        <label v-if="label" :for="inputId">{{ label }}</label>
         <div class="input-wrapper">
-            <input type="number" :value="modelValue" @input="updateValue" :min="min" :max="max" class="number-input" />
+            <input :id="inputId" type="number" :value="modelValue" @input="updateValue" :min="min" :max="max" class="number-input" />
         </div>
     </div>
 </template>
 
 <script>
+let fieldCount = 0; // unique ids tie the <label> to the input (T-041)
+
 export default {
     name: 'IntInput',
+    data() {
+        return { inputId: `int-input-${++fieldCount}` };
+    },
     props: {
         modelValue: {
             type: Number,

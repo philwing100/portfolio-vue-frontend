@@ -16,6 +16,9 @@
     <div 
       class="calendar-container" 
       ref="calendarContainer" 
+      tabindex="0"
+      role="region"
+      aria-label="Day schedule"
       @mousedown="handleCalendarMouseDown"
       @click="handleEmptySpaceClick($event)"
     >

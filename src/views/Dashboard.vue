@@ -7,7 +7,7 @@
         <!--Need to put these in a v-if is bound to the emits of multiplayer toggle-->
         <div class="bigButton" id="previousDay" @click="previousPeriod" :title="`Previous ${periodLabel}`"
           :style="{ 'background-color': 'var(--primaryColor)' }">&lt;&lt;</div>
-        <DateInput :style="{ margin: '0rem', color: 'white' }" @date-selected="handleDateChange" v-model="currentDate" />
+        <DateInput aria-label="Day" :style="{ margin: '0rem', color: 'white' }" @date-selected="handleDateChange" v-model="currentDate" />
         <div class="bigButton" id="nextDay" @click="nextPeriod" :title="`Next ${periodLabel}`" :style="{ 'background-color': 'var(--primaryColor)' }">
           >>
         </div>

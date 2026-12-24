@@ -1,7 +1,8 @@
 <template>
   <div class="set-card" @click="$emit('study')">
     <div class="set-body">
-      <div class="set-title">{{ set.title }}</div>
+      <!-- T-041: a real button, so the deck opens from the keyboard (the whole tile stays clickable) -->
+      <button type="button" class="set-title" @click.stop="$emit('study')">{{ set.title }}</button>
       <div class="set-meta">
         <span>{{ set.cards.length }} card{{ set.cards.length !== 1 ? 's' : '' }}</span>
         <span v-if="dueCount > 0" class="badge badge-due">{{ dueCount }} due</span>
@@ -11,6 +12,7 @@
     </div>
     <div @click.stop>
       <ContextMenu
+        :label="`Actions for ${set.title}`"
         :items="menuItems"
         @select="handleMenuSelect"
       />
@@ -85,6 +87,14 @@ export default {
   min-width: 0;
 }
 .set-title {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
   font-size: 1rem;
   font-weight: 600;
   color: var(--accentColor);

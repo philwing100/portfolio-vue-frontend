@@ -26,7 +26,7 @@
           title="Study settings"
           aria-label="Study settings"
         >
-          <i class="fa-solid fa-gear"></i>
+          <font-awesome-icon icon="gear" />
         </button>
       </div>
     </div>
@@ -117,16 +117,16 @@
 
     <div class="content-grid">
       <!-- Add-tile: New Folder -->
-      <div class="add-tile" @click="openFolderModal(null)">
-        <span class="add-tile-icon">📁</span>
+      <button type="button" class="add-tile" @click="openFolderModal(null)">
+        <span class="add-tile-icon" aria-hidden="true">📁</span>
         New Folder
-      </div>
+      </button>
 
       <!-- Add-tile: New Set -->
-      <div class="add-tile" @click="openSetModal(null)">
-        <span class="add-tile-icon">📚</span>
+      <button type="button" class="add-tile" @click="openSetModal(null)">
+        <span class="add-tile-icon" aria-hidden="true">📚</span>
         New Set
-      </div>
+      </button>
     </div>
 
     <!-- Modals ───────────────────────────────────────────── -->
@@ -953,13 +953,16 @@ export default {
   padding: 1.25rem;
   min-height: 4.5rem;
   cursor: pointer;
+  background: none;
+  font-family: inherit;
   color: var(--accentColor);
-  opacity: 0.38;
+  /* 0.38 failed text contrast (3.4:1 on black); 0.6 gives 7:1 and still reads as a placeholder */
+  opacity: 0.6;
   font-size: 0.85rem;
   transition: opacity 0.15s, transform 0.12s;
   user-select: none;
 }
-.add-tile:hover { opacity: 0.75; transform: translateY(-2px); }
+.add-tile:hover { opacity: 0.85; transform: translateY(-2px); }
 .add-tile-icon  { font-size: 1.3rem; }
 
 /* ── Transitions ── */

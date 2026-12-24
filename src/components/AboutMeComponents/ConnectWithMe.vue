@@ -7,7 +7,7 @@
             <!-- Email link -->
             <div class="email-container">
                 <a :href="'mailto:' + email" class="connect-link">
-                    <i class="fa fa-envelope"></i> <span class="email-text">philwing100@gmail.com</span>
+                    <font-awesome-icon icon="envelope" class="icon envelope" /> <span class="email-text">philwing100@gmail.com</span>
                 </a>
             </div>
 
@@ -25,16 +25,7 @@
 </template>
 
 <script>
-import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
-import { library } from "@fortawesome/fontawesome-svg-core";
-import { faGithub, faLinkedin } from "@fortawesome/free-brands-svg-icons";
-
-library.add(faGithub, faLinkedin);
-
 export default {
-    components: {
-        FontAwesomeIcon,
-    },
     props: {
         isBlack: {
             type: Boolean,

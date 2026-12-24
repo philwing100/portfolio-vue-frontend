@@ -404,6 +404,6 @@ li:hover {
   border-radius: 0 0 0.375rem 0.375rem;
 }
 
-.new-list-item i {
+.new-list-item svg {
   font-size: 0.875rem;
 }

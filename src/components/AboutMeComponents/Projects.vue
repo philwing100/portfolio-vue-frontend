@@ -2,18 +2,21 @@
 <template>
   <div class="projects-container">
     <div class="projects-grid">
-      <div
+      <!-- T-041: each card is a real link (Tab reaches it, Enter opens it, announced by its title). -->
+      <router-link
         v-for="(project, index) in displayedProjects"
         :key="project.slug || index"
+        :to="{ name: 'ProjectDetail', params: { slug: project.slug } }"
         class="project-card"
-        @click="goToProject(project)"
+        data-testid="project-card"
       >
-        <img :src="project.image" :alt="project.title" class="project-image" />
+        <!-- alt="" because the title below is already the link text -->
+        <img :src="project.image" alt="" class="project-image" />
         <div class="project-details">
           <h3 class="project-title">{{ project.title }}</h3>
           <p class="project-summary">{{ project.summary }}</p>
         </div>
-      </div>
+      </router-link>
     </div>
   </div>
 </template>
@@ -69,12 +72,6 @@ export default {
       return this.activeProjects.slice(0, 16);
     },
   },
-  methods: {
-    goToProject(project) {
-      if (!this.$router) return;
-      this.$router.push({ name: 'ProjectDetail', params: { slug: project.slug } });
-    },
-  },
 };
 </script>
 
@@ -116,9 +113,17 @@ export default {
   box-shadow: 0 4px 6px rgba(255, 255, 255, 0.1);
   transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
   cursor: pointer;
+  text-decoration: none;
 }
 
-.project-card:hover {
+/* Plain outline for keyboard focus; T-037 can swap the colour for its focus token. */
+.project-card:focus-visible {
+  outline: 3px solid var(--accentColor, #68ccca);
+  outline-offset: 3px;
+}
+
+.project-card:hover,
+.project-card:focus-visible {
   transform: translateY(-4px);
   box-shadow: 0 8px 16px rgba(255, 255, 255, 0.15);
 }
@@ -172,7 +177,8 @@ export default {
     overflow-wrap: break-word;
   }
 
-  .project-card:hover {
+  .project-card:hover,
+  .project-card:focus-visible {
     transform: none;
   }
 }
