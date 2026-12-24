@@ -24,6 +24,7 @@
     </div>
     <RecurringTasksSettings />
     <GoogleCalendarSettings />
+    <DataSettings />
     <TestingSettings />
   </div>
 </template>
@@ -33,6 +34,7 @@ import colorpicker from '@/components/SettingsComponents/ColorPicker.vue';
 import Button from '@/components/GeneralComponents/Button.vue';
 import RecurringTasksSettings from '@/components/SettingsComponents/RecurringTasksSettings.vue';
 import GoogleCalendarSettings from '@/components/SettingsComponents/GoogleCalendarSettings.vue';
+import DataSettings from '@/components/SettingsComponents/DataSettings.vue';
 import TestingSettings from '@/components/SettingsComponents/TestingSettings.vue';
 
 export default {
@@ -42,6 +44,7 @@ export default {
     Button,
     RecurringTasksSettings,
     GoogleCalendarSettings,
+    DataSettings,
     TestingSettings,
   },
   data() {

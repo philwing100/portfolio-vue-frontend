@@ -39,6 +39,10 @@ backend: seed with `mockApi.setStreaks(rows)`, pin its date with `mockApi.streak
 Use `page.clock.install({ time })` there, not `setFixedTime`: with a frozen `Date.now` Vue 3 drops a click that bubbles
 from a child's own click handler to a parent handler (the add tile around `AddButton`).
 
+Data backup (T-035): `e2e/data-export.spec.js`. `mock-api.js` answers `GET /export` with the seeded lists
+and the fake's habits (T-036 `mockApi.setStreaks`) by default (`mockApi.exportBody()`); override with `mockApi.on('GET', '/export', ...)`. Read a download with
+`page.waitForEvent('download')` + `download.path()`.
+
 ## Mobile layout check (T-025)
 
 The `mobile` project (Pixel 7, 412 x 915) proves things *work* on a phone; `expectFitsMobile`
