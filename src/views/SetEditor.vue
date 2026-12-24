@@ -145,6 +145,9 @@
             </div>
           </template>
         </Tabs>
+
+        <!-- T-018: pre-rendered card audio (saved backend decks only) -->
+        <PrepareCarAudio v-if="isEdit" :setId="setId" />
       </div>
     </div>
 
@@ -174,10 +177,14 @@ import Tabs         from '@/components/GeneralComponents/Tabs.vue';
 import Dropdown     from '@/components/GeneralComponents/Dropdown.vue';
 import IntInput     from '@/components/GeneralComponents/IntInput.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import { defineAsyncComponent } from 'vue';
 import { flashcardApi, normalizeSet } from '@/api/flashcards';
 import session from '@/studySession.js';
 import { buildSession, reviewCard } from '@/anki';
 import { defaultStudyData } from '@/studyDefaults.js';
+
+// T-018: own chunk, so the car audio code isn't in the main bundle
+const PrepareCarAudio = defineAsyncComponent(() => import(/* webpackChunkName: "car-audio" */ '@/components/FlashcardComponents/PrepareCarAudio.vue'));
 
 const TABS = [
   { label: 'Cards',           slotName: 'cards' },
@@ -233,7 +240,7 @@ function loadSavedDelimiters() {
 
 export default {
   name: 'SetEditor',
-  components: { TextField, Tabs, Dropdown, IntInput, ConfirmDialog },
+  components: { TextField, Tabs, Dropdown, IntInput, ConfirmDialog, PrepareCarAudio },
 
   props: {
     setId: { type: [String, Number], default: null },

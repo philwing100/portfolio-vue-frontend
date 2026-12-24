@@ -64,6 +64,11 @@ src/
   backup.js        # Settings → Your data: build + download the JSON backup (T-035)
   backupFormat.js  # Backup file format, validation and device-part restore (T-042; no imports, Node-testable)
   main.js          # App entry point (imports views/cssViews/globals.css, starts token refresh timer)
+  api/cardAudio.js # T-018 card audio client (/card-audio/*)
+  tts/             # T-018 car audio: textCleanup, clipPlan, oggOpus, kokoroRenderer, prepareCarAudio, carAudioSettings
+scripts/
+  render-car-audio.mjs # T-018: renders the shared car clips into public/car-audio/ (Node + Kokoro + ffmpeg)
+public/car-audio/  # T-018 shared clips: phrases/, numbers/0..500, fx/chime-5s + bed-55, manifest.json
 e2e/               # Playwright UI tests (see e2e/README.md)
   support/mock-api.js  # Fake backend (intercepts http://localhost:3000/api/**)
   support/mock-flashcards.js  # Fake flashcard decks/cards for mockApi (`mockApi.flashcards.addSet({ title, studySettings, cards })`)
@@ -145,6 +150,8 @@ Task metadata (T-012, `src/taskMeta.js`, all optional so older items keep workin
 - Per-deck study settings (T-017): `set.studySettings.promptSide` ('term' | 'definition' | null = global default) ↔ backend `study_settings.prompt_side`. Session cards carry `card.promptSide`, from `buildSession` or from `set_study_settings` on mixed-deck rows in `normalizeCard`
 - Rating map: frontend 0-3 → backend grades `[1,3,4,5]` (Again=1/fail, Hard=3, Good=4, Easy=5)
 
+**`src/api/cardAudio.js`** (T-018) — `cardAudioApi.getDeckStatus(setId, voice)`, `uploadClip({ cardId, side, voice, contentHash, blob })` (raw `audio/ogg` PUT; 409 = card changed), `fetchClip(cardId, side, voice, contentHash?)` (Blob, owner only), `deleteDeckAudio(setId, voice?)`, `getUsage()`.
+
 **Missing backend routes** (needed for full feature parity):
 - `GET /flashcards/sets` should include `due_count` per set (avoid N+1 card fetches for counts)
 - `GET /flashcards/study` should include `set_id` per card (needed to route review updates)
@@ -195,6 +202,7 @@ Edited via the Settings page with `vue-color` color pickers.
 | `study-offline-decks` | T-019: `{ [setId]: { title, cardCount, savedAt } }` — index of decks kept offline (cards in IndexedDB `portfolio-study-offline` / `decks`) |
 | `streaks` | `{ habits, updatedAt }` — logged-out habits (`src/streaks.js`); demo habits show only when nothing is stored |
 | `backup:lastExportedAt` | ISO time of the last Settings → Your data backup download (T-035) |
+| `car-audio-settings` | `{ voice }` — Kokoro voice for car audio clips (default `af_heart`, T-018) |
 
 ---
 
@@ -363,6 +371,12 @@ Home page for the ANKI-style flashcard system. Shows folders and sets in a respo
 
 ---
 
+### Car audio (T-018, deck editor `/study/set/:id`)
+
+`PrepareCarAudio.vue` (in `SetEditor.vue`, saved backend decks only, signed in) shows how many card-side clips are ready / outdated / missing for the chosen voice and a **Prepare car audio** button. `src/tts/prepareCarAudio.js` gets `GET /card-audio/sets/:id`, plans with `clipPlan.planClips` (clip current = clip `content_hash` equals the card's), renders only missing/outdated sides with Kokoro (`kokoroRenderer.js`: `kokoro-js@1.2.1` browser build imported from jsdelivr at runtime (not an npm dependency: its Node-only `onnxruntime-node` install fails on Vercel), fp32, WebGPU else WASM, model ~310 MB from Hugging Face, cached by the browser), encodes to Ogg Opus 32 kbps with the browser's WebCodecs `AudioEncoder` + our muxer (`oggOpus.js`), uploads each clip as it is done. Progress, a time estimate (T-015 real-time factors first, then measured), Cancel. Text is cleaned first (`textCleanup.cleanForSpeech`: markdown/HTML, symbols, whitespace); sides over 500 characters are skipped with a warning. Test seam: `window.__carAudioRenderer = { device, render(text, voice) → { samples, sampleRate } }` replaces Kokoro. Shared clips for T-020 are static files in `public/car-audio/` (see `manifest.json`; regenerate with `node scripts/render-car-audio.mjs --cache-dir <kokoro cache>`).
+
+---
+
 ### Study Session (`/study/session`)
 
 **File:** `src/views/StudySession.vue`
@@ -437,6 +451,7 @@ Quick-reference for every reusable component — props, emits, and usage snippet
 - Fixtures (`e2e/support/fixtures.js`): `mockApi`, `login(opts)`, `ymd(date)`.
 - The dev server is reused on :8080 or started; set `E2E_PORT` to use another port (required in git worktrees so they don't test another checkout's server).
 - Time: use `page.clock.install({ time })` when the code under test debounces with lodash (`setFixedTime` freezes `Date.now`, so `debounce` never fires); `setFixedTime` is fine otherwise.
+- Car audio (T-018): `e2e/car-audio.spec.js` (stubbed renderer, real Opus encoding; fakes in `e2e/support/mock-card-audio.js`, installed with `installCardAudioMock(mockApi)`), `e2e/car-audio-unit.spec.js` (Node-only unit tests of `src/tts/*`, desktop project only).
 - Mobile layout: `expectFitsMobile(page, { name, allow, allowSmallTargets, allowSmallText })` from `e2e/support/mobile-layout.js` (page width, cut-off content, 40 px tap targets, 12 px text, screenshot to `test-results/mobile/`). Use it in mobile specs; see `e2e/README.md`.
 - Every fix/feature comes with tests. **Agents: never run the full e2e suite** (`npm run test:e2e` or `npm run check`). Run only the spec files relevant to your change (`npx playwright test e2e/<file>.spec.js --workers=1`, set `E2E_PORT` in a worktree), one run at a time, no ad-hoc browser scripts: the user wants few browsers open. Details: `e2e/README.md`.
 - **Before committing**: `npm run lint`, `npm run build`, then the relevant specs. (`npm run check` runs lint + build + the full suite; agents don't use it.)
