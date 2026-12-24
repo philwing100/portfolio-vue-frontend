@@ -208,6 +208,6 @@ export default {
   font-size: 0.85rem;
   color: var(--accentColor);
 }
-.board-error { background: rgba(229, 57, 53, 0.2); border: 1px solid #e53935; }
+.board-error { background: color-mix(in srgb, var(--color-danger) 20%, transparent); border: 1px solid var(--color-danger); }
 .board-notice { opacity: 0.85; }
 </style>

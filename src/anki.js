@@ -1,12 +1,13 @@
 import { getTodayDate } from '@/date';
+import { DANGER_COLOR, SUCCESS_COLOR } from '@/theme';
 
 const DEFAULT_EASE = 2.5;
 const MIN_EASE = 1.3;
 
 export const RATINGS = [
-  { value: 0, label: 'Again', color: '#e53935' },
+  { value: 0, label: 'Again', color: DANGER_COLOR },
   { value: 1, label: 'Hard',  color: '#fb8c00' },
-  { value: 2, label: 'Good',  color: '#43a047' },
+  { value: 2, label: 'Good',  color: SUCCESS_COLOR },
   { value: 3, label: 'Easy',  color: '#1e88e5' },
 ];
 

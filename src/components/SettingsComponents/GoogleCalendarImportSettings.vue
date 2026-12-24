@@ -20,7 +20,7 @@
         <p v-if="calendarsLoading" class="gcal-hint">Loading your calendars…</p>
         <p v-else-if="calendarsError" class="gcal-error" data-testid="gcal-import-calendars-error">
           Couldn't load your calendars.
-          <button type="button" class="gcal-link-button" @click="loadCalendars">Try again</button>
+          <BaseButton variant="ghost" size="sm" @click="loadCalendars">Try again</BaseButton>
         </p>
         <template v-else>
           <label
@@ -45,13 +45,11 @@
 
       <div class="gcal-sync-row">
         <span data-testid="gcal-import-last-synced">Last synced: {{ lastSyncedLabel }}</span>
-        <button
-          type="button"
-          class="gcal-import-button"
+        <BaseButton variant="secondary"
           data-testid="gcal-import-sync-now"
           :disabled="syncing"
           @click="syncNow"
-        >{{ syncing ? 'Syncing…' : 'Sync now' }}</button>
+        >{{ syncing ? 'Syncing…' : 'Sync now' }}</BaseButton>
       </div>
       <p v-if="message" class="gcal-hint" data-testid="gcal-import-message">{{ message }}</p>
       <p v-if="lastError" class="gcal-error" data-testid="gcal-import-error">{{ lastError }}</p>
@@ -63,10 +61,12 @@
 import { saveGoogleSettings, listGoogleCalendars } from '@/googleCalendar.js';
 import {
   getGoogleImportState, syncGoogleEventsNow, invalidateGoogleImport, clearGoogleEventsCache,
-} from '@/googleCalendarEvents.js';
+} from '@/googleCalendarEvents.js';
+import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
 
 export default {
   name: 'GoogleCalendarImportSettings',
+  components: { BaseButton },
   props: {
     status: { type: Object, required: true }, // from getGoogleStatus()
   },
@@ -230,28 +230,8 @@ export default {
   font-size: 0.9rem;
   border-radius: 0.4rem;
   padding: 0.4rem 0.6rem;
-  background: rgba(255, 138, 128, 0.15);
-  color: #ff8a80;
+  background: color-mix(in srgb, var(--color-error-text) 15%, transparent);
+  color: var(--color-error-text);
 }
 .gcal-sync-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.5rem; font-size: 0.9rem; }
-.gcal-import-button {
-  background-color: var(--secondaryColor);
-  color: var(--accentColor);
-  border: 1px solid var(--secondaryColor);
-  border-radius: 0.4rem;
-  padding: 0.35rem 0.8rem;
-  cursor: pointer;
-  font: inherit;
-}
-.gcal-import-button:hover { border-color: var(--accentColor); }
-.gcal-import-button:disabled { opacity: 0.6; cursor: default; }
-.gcal-link-button {
-  background: none;
-  border: none;
-  color: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-  font: inherit;
-  padding: 0;
-}
 </style>

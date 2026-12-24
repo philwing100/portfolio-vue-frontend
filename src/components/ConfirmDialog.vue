@@ -9,18 +9,19 @@
     </template>
 
     <template #footer>
-      <button class="modal-btn" @click="onCancel">Cancel</button>
-      <button class="modal-btn danger" @click="onConfirm">{{ confirmLabel }}</button>
+      <BaseButton variant="secondary" data-testid="confirm-cancel" @click="onCancel">Cancel</BaseButton>
+      <BaseButton variant="danger" data-testid="confirm-ok" @click="onConfirm">{{ confirmLabel }}</BaseButton>
     </template>
   </GenericModal>
 </template>
 
 <script>
 import GenericModal from '@/components/GeneralComponents/GenericModal.vue';
+import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
 
 export default {
   name: 'ConfirmDialog',
-  components: { GenericModal },
+  components: { GenericModal, BaseButton },
   props: {
     isOpen: { type: Boolean, default: false },
     title: { type: String, default: 'Confirm' },
@@ -54,31 +55,4 @@ export default {
   line-height: 1.5;
 }
 
-.modal-btn {
-  padding: 0.5rem 1.1rem;
-  border: none;
-  border-radius: 0.375rem;
-  background: var(--primaryColor);
-  color: var(--accentColor);
-  cursor: pointer;
-  font-size: 0.875rem;
-  font-weight: 500;
-  transition: opacity 0.2s;
-  border: 0.0625rem solid var(--accentColor);
-}
-
-.modal-btn:hover {
-  opacity: 0.8;
-}
-
-.modal-btn.danger {
-  background: #e53935;
-  color: #fff;
-  border-color: #e53935;
-}
-
-.modal-btn.danger:hover {
-  background: #c62828;
-  border-color: #c62828;
-}
 </style>

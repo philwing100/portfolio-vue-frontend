@@ -1,28 +1,44 @@
 <template>
-  <div class="drawer-overlay" @click.self="closeDrawer">
-    <div class="drawer-sheet">
+  <div class="drawer-overlay" @mousedown.self="backdropPressed = true" @click.self="onBackdropClick">
+    <!-- A side sheet with the same keyboard and focus rules as GenericModal (T-037, src/dialog.js) -->
+    <div
+      ref="sheet"
+      class="drawer-sheet"
+      role="dialog"
+      aria-modal="true"
+      :aria-labelledby="titleId"
+      tabindex="-1"
+      data-testid="list-drawer"
+      @keydown="dialog.onKeydown"
+    >
       <div class="drawer-header">
-        <span class="drawer-title">{{ listTitle || 'List Settings' }}</span>
-        <Button class="drawer-close-btn" @click="closeDrawer">✕</Button>
+        <span :id="titleId" class="drawer-title">{{ listTitle || 'List Settings' }}</span>
+        <BaseButton variant="ghost" class="drawer-close-btn" aria-label="Close" @click="closeDrawer">
+          <font-awesome-icon icon="xmark" aria-hidden="true" />
+        </BaseButton>
       </div>
       <div class="drawer-body">
         <div class="drawer-section">
           <label class="drawer-label">Event Color</label>
           <ColorPicker v-model="localColor" />
         </div>
-        <Button class="drawer-save-btn" @click="saveChanges">Save</Button>
+        <BaseButton variant="primary" class="drawer-save-btn" @click="saveChanges">Save</BaseButton>
       </div>
     </div>
   </div>
 </template>
 
 <script>
-import Button from '../GeneralComponents/Button.vue';
+import BaseButton from '../GeneralComponents/BaseButton.vue';
 import ColorPicker from '../SettingsComponents/ColorPicker.vue';
+import { createDialog } from '@/dialog';
+import { DEFAULT_ITEM_COLOR } from '@/theme';
+
+let nextId = 0;
 
 export default {
   name: 'CalendarDrawer',
-  components: { Button, ColorPicker },
+  components: { BaseButton, ColorPicker },
   props: {
     event: {
       type: Object,
@@ -34,17 +50,33 @@ export default {
     },
     color: {
       type: String,
-      default: '#2196f3',
+      default: DEFAULT_ITEM_COLOR,
     },
   },
+  emits: ['close', 'update-list-color'],
   data() {
+    nextId += 1;
     return {
       localColor: this.color,
+      titleId: `drawer-title-${nextId}`,
+      backdropPressed: false,
+      dialog: createDialog({ onEscape: () => this.closeDrawer() }),
     };
+  },
+  mounted() {
+    this.dialog.open(this.$refs.sheet);
+  },
+  beforeUnmount() {
+    this.dialog.close();
   },
   methods: {
     closeDrawer() {
       this.$emit('close');
+    },
+    onBackdropClick() {
+      const pressed = this.backdropPressed;
+      this.backdropPressed = false;
+      if (pressed) this.closeDrawer();
     },
     emitColor() {
       this.$emit('update-list-color', this.localColor);
@@ -99,13 +131,17 @@ export default {
   color: var(--accentColor);
 }
 
-.drawer-close-btn {
-  background: transparent;
-  color: var(--accentColor);
+.drawer-header .drawer-close-btn {
+  width: 2.5rem;
+  height: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0;
+  border-radius: 50%;
   font-size: 1.25rem;
-  border: none;
-  cursor: pointer;
-  padding: 0.25rem 0.5rem;
+}
+
+.drawer-sheet:focus {
+  outline: none;
 }
 
 .drawer-body {
@@ -125,17 +161,7 @@ export default {
   font-size: 0.875rem;
   color: var(--accentColor);
 }
-.drawer-save-btn {
-  background: var(--accentColor);
-  color: var(--primaryColor);
-  border-radius: 0.25rem;
-  font-weight: 600;
-  padding: 0.5rem 1.25rem;
-  border: none;
-  cursor: pointer;
-}
-.drawer-save-btn:hover {
-  background: var(--secondaryColor);
-  color: var(--accentColor);
+.drawer-body .drawer-save-btn {
+  align-self: flex-start;
 }
 </style>

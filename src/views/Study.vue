@@ -848,7 +848,7 @@ export default {
 .anki-all-btn:hover    { opacity: 0.85; }
 .anki-all-btn:disabled { opacity: 0.3; cursor: default; }
 .anki-badge {
-  background: #e53935;
+  background: var(--color-danger);
   color: #fff;
   padding: 0.08rem 0.4rem;
   border-radius: 0.75rem;

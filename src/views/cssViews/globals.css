@@ -4,4 +4,27 @@
   --accentColor: white;
   /* Smallest comfortable tap target on a phone (Apple 44, Material 48; the e2e check's floor is 40) */
   --tap-target-min: 44px;
+
+  /* Design tokens (T-037). The three theme colours above are the user's (Settings); these stay fixed.
+     Use them instead of hex literals: e2e/no-hardcoded-colors-unit.spec.js fails on the old ones. */
+  --color-danger: #e53935;
+  --color-danger-hover: #c62828;
+  --color-on-danger: #fff;
+  --color-success: #43a047;
+  --color-error-text: #ff8a80; /* readable on the dark default theme */
+  --color-focus: #64b5f6;
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.4rem;
+  --radius-lg: 0.5rem;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+
+  --font-size-sm: 0.8125rem;
+  --font-size-md: 0.9375rem;
+  --font-size-lg: 1.125rem;
 }

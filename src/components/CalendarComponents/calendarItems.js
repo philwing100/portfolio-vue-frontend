@@ -1,5 +1,6 @@
 // Shared helpers for the week and month calendar views (T-002).
 import { timeToMinutes } from '../../date.js';
+import { DEFAULT_ITEM_COLOR } from '@/theme';
 
 /**
  * Turn per-day list objects into calendar items grouped by date.
@@ -35,7 +36,7 @@ export function itemsByDate(listsByDate, dates) {
         out[date].push({
           key,
           text: item.textString,
-          color: item.color || list.color || '#2196f3',
+          color: item.color || list.color || DEFAULT_ITEM_COLOR,
           listTitle: list.title || '',
           complete: !!item.complete,
           start,

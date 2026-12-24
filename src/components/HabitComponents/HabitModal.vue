@@ -1,6 +1,6 @@
 //HabitModal.vue
 <template class="all">
-    <GenericModal :isOpen="isOpen" @close="$emit('close')">
+    <GenericModal :isOpen="isOpen" persistent @close="$emit('close')">
         <template v-slot:header>
             <span data-testid="habit-modal-title">{{ isEditing ? 'Edit habit' : 'Create habit' }}</span>
         </template>
@@ -41,16 +41,19 @@
         </template>
 
         <template v-slot:footer>
-            <button type="button" data-testid="habit-save" :disabled="!canSave" @click="saveHabit">Save Habit</button>
-            <button type="button" data-testid="habit-cancel" @click="$emit('close')">Cancel</button>
-            <div v-if="isEditing" style="float:right;">
-                <button v-if="!showDeleteConfirm" type="button" data-testid="habit-delete" :disabled="saving"
-                    @click="showDeleteConfirm = true">Delete?</button>
-                <div v-else>
-                    <button type="button" class="confirm-btn yes" data-testid="habit-delete-yes" :disabled="saving"
-                        @click="deleteHabit">Yes</button>
-                    <button type="button" class="confirm-btn no" @click="showDeleteConfirm = false">No</button>
+            <div class="habit-footer">
+                <div v-if="isEditing" class="habit-footer-delete">
+                    <BaseButton v-if="!showDeleteConfirm" variant="ghost" data-testid="habit-delete" :disabled="saving"
+                        @click="showDeleteConfirm = true">Delete…</BaseButton>
+                    <template v-else>
+                        <span class="habit-delete-question">Delete this habit?</span>
+                        <BaseButton variant="danger" data-testid="habit-delete-yes" :disabled="saving"
+                            @click="deleteHabit">Yes, delete</BaseButton>
+                        <BaseButton variant="secondary" data-testid="habit-delete-no" @click="showDeleteConfirm = false">No</BaseButton>
+                    </template>
                 </div>
+                <BaseButton variant="secondary" data-testid="habit-cancel" @click="$emit('close')">Cancel</BaseButton>
+                <BaseButton variant="primary" data-testid="habit-save" :disabled="!canSave" @click="saveHabit">Save Habit</BaseButton>
             </div>
         </template>
     </GenericModal>
@@ -59,6 +62,7 @@
 
 <script>
 import GenericModal from "@/components/GeneralComponents/GenericModal.vue";
+import BaseButton from "@/components/GeneralComponents/BaseButton.vue";
 import BooleanSlider from "../ListItems/BooleanSlider.vue";
 import DaysOfTheWeek from "../GeneralComponents/DaysOfTheWeek.vue";
 import TextField from "../GeneralComponents/TextField.vue";
@@ -70,6 +74,7 @@ import ColorPicker from "../SettingsComponents/ColorPicker.vue";
 export default {
     components: {
         GenericModal,
+        BaseButton,
         BooleanSlider,
         DaysOfTheWeek,
         TextField,
@@ -179,13 +184,30 @@ export default {
     margin: 0 0 0.75rem;
     padding: 0.4rem 0.6rem;
     border-radius: 0.4rem;
-    background: rgba(229, 57, 53, 0.2);
-    border: 1px solid #e53935;
+    background: color-mix(in srgb, var(--color-danger) 20%, transparent);
+    border: 1px solid var(--color-danger);
     font-size: 0.85rem;
 }
 
-button:disabled {
-    opacity: 0.6;
-    cursor: default;
+.habit-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    width: 100%;
+}
+
+/* delete sits on the left, away from Save */
+.habit-footer-delete {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-right: auto;
+}
+
+.habit-delete-question {
+    font-size: var(--font-size-sm);
 }
 </style>

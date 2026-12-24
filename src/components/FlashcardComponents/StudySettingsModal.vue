@@ -62,8 +62,8 @@
     </template>
 
     <template #footer>
-      <button class="btn btn-ghost" @click="$emit('close')">Cancel</button>
-      <button class="btn btn-primary" @click="onSave">Save</button>
+      <BaseButton variant="secondary" @click="$emit('close')">Cancel</BaseButton>
+      <BaseButton variant="primary" @click="onSave">Save</BaseButton>
     </template>
   </GenericModal>
 </template>
@@ -72,10 +72,11 @@
 import GenericModal from '@/components/GeneralComponents/GenericModal.vue';
 import Dropdown     from '@/components/GeneralComponents/Dropdown.vue';
 import { DEFAULT_SETTINGS } from '@/studySettings.js';
+import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
 
 export default {
   name: 'StudySettingsModal',
-  components: { GenericModal, Dropdown },
+  components: { BaseButton, GenericModal, Dropdown },
 
   props: {
     isOpen:   { type: Boolean, default: false },
@@ -198,24 +199,5 @@ export default {
 .range-input {
   width: 100%;
   accent-color: var(--accentColor);
-}
-.btn {
-  padding: 0.5rem 1rem;
-  border-radius: 0.375rem;
-  font-size: 0.875rem;
-  cursor: pointer;
-  border: none;
-  font-weight: 600;
-  transition: opacity 0.15s;
-}
-.btn:hover { opacity: 0.85; }
-.btn-ghost {
-  background: transparent;
-  color: var(--accentColor);
-  border: 0.0625rem solid var(--secondaryColor);
-}
-.btn-primary {
-  background: var(--accentColor);
-  color: var(--primaryColor);
 }
 </style>

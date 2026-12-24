@@ -1,16 +1,43 @@
 <template>
-  <div v-if="isOpen" class="modal-overlay">
-    <div class="modal-content">
+  <!-- The one modal shell (T-037): role="dialog", Escape / backdrop close, focus moved in, trapped
+       and given back. See src/components/UI.md → GenericModal. -->
+  <div
+    v-if="isOpen"
+    class="modal-overlay"
+    @mousedown.self="backdropPressed = true"
+    @click.self="onBackdropClick"
+  >
+    <div
+      ref="dialog"
+      class="modal-content"
+      role="dialog"
+      aria-modal="true"
+      :aria-labelledby="$slots.header ? titleId : null"
+      :aria-label="$slots.header ? null : label"
+      tabindex="-1"
+      data-testid="modal"
+      @keydown="dialog.onKeydown"
+    >
       <div class="modal-header">
-        <button @click="$emit('close')" class="close-button">✖</button>
-        <slot name="header"></slot>
+        <BaseButton
+          variant="ghost"
+          class="close-button"
+          aria-label="Close"
+          data-testid="modal-close"
+          @click="$emit('close')"
+        >
+          <font-awesome-icon icon="xmark" aria-hidden="true" />
+        </BaseButton>
+        <div :id="titleId" class="modal-title-slot">
+          <slot name="header"></slot>
+        </div>
       </div>
 
       <div class="modal-body">
         <slot name="body"></slot>
       </div>
 
-      <div class="modal-footer">
+      <div v-if="$slots.footer" class="modal-footer">
         <slot name="footer"></slot>
       </div>
     </div>
@@ -18,9 +45,49 @@
 </template>
 
 <script>
+import BaseButton from './BaseButton.vue';
+import { createDialog } from '@/dialog';
+
+let nextId = 0;
+
 export default {
+  name: 'GenericModal',
+  components: { BaseButton },
   props: {
     isOpen: Boolean,
+    // a backdrop click doesn't close it (forms you'd lose work in); Escape and × still do
+    persistent: { type: Boolean, default: false },
+    // accessible name when there is no header slot
+    label: { type: String, default: 'Dialog' },
+  },
+  emits: ['close'],
+  data() {
+    nextId += 1;
+    return {
+      titleId: `modal-title-${nextId}`,
+      backdropPressed: false,
+      dialog: createDialog({ onEscape: () => this.$emit('close') }),
+    };
+  },
+  watch: {
+    isOpen: {
+      immediate: true,
+      handler(open) {
+        if (open) this.$nextTick(() => this.dialog.open(this.$refs.dialog));
+        else this.dialog.close();
+      },
+    },
+  },
+  beforeUnmount() {
+    this.dialog.close();
+  },
+  methods: {
+    onBackdropClick() {
+      // only a press that started on the backdrop: dragging out of a text field mustn't close it
+      const pressed = this.backdropPressed;
+      this.backdropPressed = false;
+      if (pressed && !this.persistent) this.$emit('close');
+    },
   },
 };
 </script>
@@ -38,6 +105,10 @@ export default {
   justify-content: center;
   align-items: center;
   z-index: 1000;
+}
+
+.modal-content:focus {
+  outline: none;
 }
 
 .modal-content {
@@ -67,25 +138,19 @@ export default {
   margin: 0;
 }
 
-.close-button {
-  background: none;
-  border: none;
-  font-size: 1.5rem;
-  color: var(--accentColor);
-  cursor: pointer;
+.modal-header .close-button {
+  width: 2.5rem;
+  height: 2.5rem;
+  min-height: 2.5rem;
   padding: 0;
-  width: 1.875rem;
-  height: 1.875rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   border-radius: 50%;
-  transition: all 0.3s ease;
+  font-size: 1.25rem;
+  flex-shrink: 0;
 }
 
-.close-button:hover {
-  background-color: var(--primaryColor);
-  opacity: 0.8;
+.modal-title-slot {
+  flex: 1;
+  min-width: 0;
 }
 
 .modal-body {
@@ -102,31 +167,6 @@ export default {
   border-top: 0.0625rem solid var(--secondaryColor);
   background-color: var(--secondaryColor);
   border-radius: 0 0 0.5rem 0.5rem;
-}
-
-.modal-button {
-  padding: 0.5rem 1rem;
-  border: 0.0625rem solid var(--secondaryColor);
-  border-radius: 0.25rem;
-  background-color: var(--primaryColor);
-  color: var(--accentColor);
-  cursor: pointer;
-  font-size: 0.875rem;
-  transition: all 0.3s ease;
-}
-
-.modal-button:hover {
-  opacity: 0.8;
-}
-
-.modal-button.primary {
-  background-color: var(--accentColor);
-  color: var(--primaryColor);
-  border-color: var(--accentColor);
-}
-
-.modal-button.primary:hover {
-  opacity: 0.8;
 }
 
 .fade-enter-active,

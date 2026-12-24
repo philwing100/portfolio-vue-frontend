@@ -119,7 +119,7 @@ export default {
   font-weight: 600;
   opacity: 1;
 }
-.badge-due { background: #e53935; color: #fff; }
+.badge-due { background: var(--color-danger); color: #fff; }
 .badge-new { background: #1e88e5; color: #fff; }
 .badge-offline { background: transparent; color: var(--accentColor); border: 0.0625rem solid var(--accentColor); }
 </style>

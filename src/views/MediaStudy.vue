@@ -389,10 +389,10 @@ export default {
 }
 .ctrl-btn:active:not(:disabled) { transform: scale(0.96); }
 .ctrl-btn:disabled { opacity: 0.35; cursor: default; }
-.ctrl-back  { border-color: #e53935; color: #e53935; }
-.ctrl-back:hover:not(:disabled)  { background: #e53935; color: #fff; }
-.ctrl-fwd   { border-color: #43a047; color: #43a047; }
-.ctrl-fwd:hover:not(:disabled)   { background: #43a047; color: #fff; }
+.ctrl-back  { border-color: var(--color-danger); color: var(--color-danger); }
+.ctrl-back:hover:not(:disabled)  { background: var(--color-danger); color: #fff; }
+.ctrl-fwd   { border-color: var(--color-success); color: var(--color-success); }
+.ctrl-fwd:hover:not(:disabled)   { background: var(--color-success); color: #fff; }
 .ctrl-hint {
   font-size: 0.65rem;
   opacity: 0.7;

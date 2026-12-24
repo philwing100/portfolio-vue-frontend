@@ -25,8 +25,8 @@
         <span>Also remove the “{{ calendarName }}” calendar (and its events) from Google</span>
       </label>
       <div class="gcal-export-row">
-        <button type="button" class="gcal-button primary" data-testid="gcal-export-turn-off" :disabled="busy" @click="turnOff">Turn off</button>
-        <button type="button" class="gcal-button" data-testid="gcal-export-cancel-off" :disabled="busy" @click="confirmingOff = false">Cancel</button>
+        <BaseButton variant="primary" data-testid="gcal-export-turn-off" :disabled="busy" @click="turnOff">Turn off</BaseButton>
+        <BaseButton variant="secondary" data-testid="gcal-export-cancel-off" :disabled="busy" @click="confirmingOff = false">Cancel</BaseButton>
       </div>
     </div>
 
@@ -42,18 +42,20 @@
     <p v-if="message" class="gcal-notice ok" data-testid="gcal-export-message">{{ message }}</p>
 
     <div v-if="exp.enabled && !confirmingOff" class="gcal-export-row">
-      <button type="button" class="gcal-button" data-testid="gcal-export-sync-now" :disabled="busy" @click="syncNow">Sync now</button>
+      <BaseButton variant="secondary" data-testid="gcal-export-sync-now" :disabled="busy" @click="syncNow">Sync now</BaseButton>
     </div>
   </div>
 </template>
 
 <script>
 import { enableAll, syncAll, disableExport } from '@/googleCalendarExport.js';
+import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
 
 const CALENDAR_NAME = 'Portfolio tasks';
 
 export default {
   name: 'GoogleCalendarExportSettings',
+  components: { BaseButton },
   props: {
     status: { type: Object, required: true }, // from getGoogleStatus()
   },
@@ -216,17 +218,5 @@ export default {
 .gcal-export-details dd { margin: 0; overflow-wrap: anywhere; }
 .gcal-notice { font-size: 0.9rem; border-radius: 0.4rem; padding: 0.4rem 0.6rem; }
 .gcal-notice.ok { background: rgba(46, 125, 50, 0.25); }
-.gcal-notice.error { background: rgba(255, 138, 128, 0.15); color: #ff8a80; }
-.gcal-button {
-  background-color: var(--secondaryColor);
-  color: var(--accentColor);
-  border: 1px solid var(--secondaryColor);
-  border-radius: 0.4rem;
-  padding: 0.4rem 0.8rem;
-  cursor: pointer;
-  font: inherit;
-}
-.gcal-button:hover { border-color: var(--accentColor); }
-.gcal-button.primary { background-color: #2e7d32; border-color: #2e7d32; }
-.gcal-button:disabled { opacity: 0.6; cursor: default; }
+.gcal-notice.error { background: color-mix(in srgb, var(--color-error-text) 15%, transparent); color: var(--color-error-text); }
 </style>

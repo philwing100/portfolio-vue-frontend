@@ -39,12 +39,27 @@ nothing here, and `e2e/icons.spec.js` fails if one is added to `src/`.
 
 ## GeneralComponents
 
-### `Button.vue`
-Simple styled button.
+### `BaseButton.vue` (T-037)
+The one button. Use it for every action button instead of writing button CSS; `Button.vue` and the
+per-file `.modal-btn` / `.rt-button` / `.gcal-button` / `.backlog-btn` classes are gone.
 ```html
-<Button :onClick="handleClick" variant="primary">Label</Button>
+<BaseButton variant="primary" @click="save">Save</BaseButton>
+<BaseButton variant="secondary" size="sm" data-testid="row-edit" @click="edit">Edit</BaseButton>
+<BaseButton variant="danger" :loading="deleting" @click="remove">Delete</BaseButton>
+<BaseButton variant="primary" type="submit">Add</BaseButton>
 ```
-- **Props:** `onClick` (Function, required), `variant` (String, default `'primary'`)
+- **Props:** `variant` (`primary` | `secondary` (default) | `danger` | `ghost`), `size` (`sm` | `md` (default)),
+  `type` (default `button`, so it never submits a form by accident), `disabled`, `loading` (disables it,
+  shows a spinner, sets `aria-busy`)
+- **Looks:** primary = the theme accent inverted (readable with any `siteColors`); secondary =
+  `--secondaryColor` with a faint accent border; danger = `--color-danger`; ghost = transparent.
+  Radius `--radius-md`; a `--color-focus` ring on `:focus-visible`; at least `--tap-target-min` tall on
+  touch screens (`pointer: coarse`).
+- Renders a native `<button>`; attributes (`data-testid`, `aria-*`, `class`) and listeners pass through.
+  Icon-only buttons need an `aria-label`. Adjust size/position from the parent with a scoped class
+  (`.parent .my-btn { … }`), not colours.
+- A link that must look like a button can't use it: copy the primary look with tokens (see
+  `TestingSettings.vue` `.testing-open`).
 
 ---
 
@@ -94,16 +109,30 @@ Tab container — renders the named slot matching the active tab.
 ---
 
 ### `GenericModal.vue`
-Three-slot modal overlay (`header`, `body`, `footer`). Close button always visible.
+The one modal shell (T-037). Three slots (`header`, `body`, `footer`; the footer bar only renders when
+filled) and a 40 px ghost close button (`aria-label="Close"`, `data-testid="modal-close"`).
 ```html
 <GenericModal :isOpen="show" @close="show = false">
-  <template #header>Title</template>
+  <template #header><span class="modal-title">Title</span></template>
   <template #body>Content</template>
-  <template #footer><button>OK</button></template>
+  <template #footer>
+    <BaseButton variant="secondary" @click="show = false">Cancel</BaseButton>
+    <BaseButton variant="primary" @click="save">Save</BaseButton>
+  </template>
 </GenericModal>
 ```
-- **Props:** `isOpen` (Boolean)
-- **Emits:** `close`
+- **Props:** `isOpen` (Boolean), `persistent` (Boolean: a backdrop click doesn't close it, for forms
+  such as `HabitModal` and `SetModal`; Escape and × still do), `label` (accessible name when there is no
+  header slot)
+- **Emits:** `close` (×, Escape, or a backdrop click that started on the backdrop)
+- **Behaviour:** `role="dialog"`, `aria-modal="true"`, named by the header slot (`aria-labelledby`).
+  On open focus moves to the first focusable element in the dialog (else the dialog); Tab and
+  Shift+Tab wrap inside; on close focus returns to the element that opened it. Only the newest dialog
+  reacts to Escape, and the event stops there (toasts and the sidebar don't also react).
+- The keyboard/focus part is `src/dialog.js` (`createDialog({ onEscape })` → `open(el)`, `onKeydown`,
+  `close()`); the calendar `Drawer.vue` uses it directly for its side sheet. Build any new overlay on
+  `GenericModal` or `createDialog`.
+- Covered by `e2e/ui-consistency.spec.js`.
 
 ---
 
@@ -308,7 +337,8 @@ Create/edit folder modal (name + color picker).
 - **Emits:** `save`, `delete`, `close`
 
 ### `SetModal.vue`
-Create/edit set modal with three tabs: **Cards**, **Options**, **Import / Export**.
+Not rendered anywhere at the moment (sets are edited on `/study/set/:id`, `SetEditor.vue`); kept on
+BaseButton/GenericModal (`persistent`). Create/edit set modal with three tabs: **Cards**, **Options**, **Import / Export**.
 ```html
 <SetModal :isOpen="show" :set="selected" :folders="folders" @save="save" @delete="del" @close="show=false" />
 ```

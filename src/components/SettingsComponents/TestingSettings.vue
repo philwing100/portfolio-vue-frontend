@@ -76,15 +76,23 @@ export default {
   gap: 1rem;
 }
 .testing-tool h2 { margin: 0; font-size: 1.1rem; }
+/* a link that looks like a primary BaseButton (T-037) */
 .testing-open {
-  background-color: #2e7d32;
-  color: var(--accentColor);
-  border-radius: 0.4rem;
-  padding: 0.4rem 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  background-color: var(--accentColor);
+  color: var(--primaryColor);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--font-size-md);
+  font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
 }
-.testing-open:hover { filter: brightness(1.15); }
+.testing-open:hover { opacity: 0.85; }
+.testing-open:focus-visible { outline: 0.125rem solid var(--color-focus); outline-offset: 0.125rem; }
+@media (pointer: coarse) { .testing-open { min-height: var(--tap-target-min); } }
 dl { margin: 0.5rem 0 0; font-size: 0.9rem; }
 dt { font-weight: 600; margin-top: 0.5rem; }
 dd { margin: 0.15rem 0 0; opacity: 0.85; }

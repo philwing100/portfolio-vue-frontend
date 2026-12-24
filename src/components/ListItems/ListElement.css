@@ -274,7 +274,7 @@ li:hover {
 }
 
 .delete-btn {
-  background: #ff4d4f;
+  background: var(--color-danger);
   border: none;
   color: #fff;
   padding: 0.35rem 0.5rem;
@@ -389,7 +389,7 @@ li:hover {
 
 .remove-list-btn-dropdown:hover {
   opacity: 1 !important;
-  color: #ff4d4f;
+  color: var(--color-danger);
 }
 
 .list-dropdown-divider {

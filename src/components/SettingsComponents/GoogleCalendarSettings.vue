@@ -12,7 +12,7 @@
 
     <template v-else-if="loadError">
       <p class="gcal-notice error" data-testid="gcal-load-error">Couldn't check the Google Calendar connection.</p>
-      <button type="button" class="gcal-button" @click="refresh">Try again</button>
+      <BaseButton variant="secondary" @click="refresh">Try again</BaseButton>
     </template>
 
     <template v-else-if="status && status.status === 'revoked'">
@@ -20,15 +20,15 @@
         Google Calendar access was removed or expired. Reconnect to keep syncing.
       </p>
       <div class="gcal-row">
-        <button type="button" class="gcal-button primary" data-testid="gcal-connect" :disabled="busy" @click="connect">Reconnect</button>
-        <button type="button" class="gcal-button" data-testid="gcal-disconnect" :disabled="busy" @click="disconnect">Disconnect</button>
+        <BaseButton variant="primary" data-testid="gcal-connect" :disabled="busy" @click="connect">Reconnect</BaseButton>
+        <BaseButton variant="secondary" data-testid="gcal-disconnect" :disabled="busy" @click="disconnect">Disconnect</BaseButton>
       </div>
     </template>
 
     <template v-else-if="status && status.connected">
       <div class="gcal-row">
         <span class="gcal-connected" data-testid="gcal-connected">Connected as {{ status.email }}</span>
-        <button type="button" class="gcal-button" data-testid="gcal-disconnect" :disabled="busy" @click="disconnect">Disconnect</button>
+        <BaseButton variant="secondary" data-testid="gcal-disconnect" :disabled="busy" @click="disconnect">Disconnect</BaseButton>
       </div>
       <GoogleCalendarImportSettings :status="status" @refresh-status="refresh" />
       <GoogleCalendarExportSettings :status="status" @refresh-status="refresh" />
@@ -38,9 +38,9 @@
       <p class="gcal-hint">
         Connect your Google Calendar to see your Google events here and put your scheduled tasks on Google Calendar.
       </p>
-      <button type="button" class="gcal-button primary" data-testid="gcal-connect" :disabled="busy" @click="connect">
+      <BaseButton variant="primary" data-testid="gcal-connect" :disabled="busy" @click="connect">
         Connect Google Calendar
-      </button>
+      </BaseButton>
     </template>
   </section>
 </template>
@@ -49,10 +49,11 @@
 import GoogleCalendarImportSettings from './GoogleCalendarImportSettings.vue';
 import GoogleCalendarExportSettings from './GoogleCalendarExportSettings.vue';
 import { getGoogleStatus, startGoogleConnect, disconnectGoogle, connectErrorMessage } from '@/googleCalendar.js';
+import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
 
 export default {
   name: 'GoogleCalendarSettings',
-  components: { GoogleCalendarImportSettings, GoogleCalendarExportSettings },
+  components: { BaseButton, GoogleCalendarImportSettings, GoogleCalendarExportSettings },
   data() {
     return { status: null, loading: false, loadError: false, busy: false, notice: null };
   },
@@ -131,17 +132,5 @@ export default {
 .gcal-connected { font-weight: 600; }
 .gcal-notice { font-size: 0.9rem; border-radius: 0.4rem; padding: 0.4rem 0.6rem; }
 .gcal-notice.ok { background: rgba(46, 125, 50, 0.25); }
-.gcal-notice.error { background: rgba(255, 138, 128, 0.15); color: #ff8a80; }
-.gcal-settings .gcal-button {
-  background-color: var(--secondaryColor);
-  color: var(--accentColor);
-  border: 1px solid var(--secondaryColor);
-  border-radius: 0.4rem;
-  padding: 0.4rem 0.8rem;
-  cursor: pointer;
-  font: inherit;
-}
-.gcal-settings .gcal-button:hover { border-color: var(--accentColor); }
-.gcal-settings .gcal-button.primary { background-color: #2e7d32; border-color: #2e7d32; }
-.gcal-settings .gcal-button:disabled { opacity: 0.6; cursor: default; }
+.gcal-notice.error { background: color-mix(in srgb, var(--color-error-text) 15%, transparent); color: var(--color-error-text); }
 </style>

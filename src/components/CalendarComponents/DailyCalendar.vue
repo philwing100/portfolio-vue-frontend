@@ -109,6 +109,7 @@ import EventCard from './EventCard.vue';
 import { cleanDescription } from '../../taskMeta.js';
 import { layoutLanes } from './calendarItems.js';
 import { googleBlockStyle } from './googleCalendarItems.js';
+import { DEFAULT_ITEM_COLOR } from '@/theme';
 
 export default {
   name: "DailyCalendar",
@@ -610,7 +611,7 @@ export default {
           title: '',
           startTime: timeString,
           endTime: '',
-          color: '#2196f3',
+          color: DEFAULT_ITEM_COLOR,
           scheduledDate: this.date,
           scheduledTime: timeString,
           endingTime: this.minutesToTimeString(endMin),
@@ -719,7 +720,7 @@ export default {
               title: 'List 1',
               items: [],
               visible: true,
-              color: '#2196f3',
+              color: DEFAULT_ITEM_COLOR,
             });
             targetIndex = 0;
           } else {

@@ -280,8 +280,8 @@ export default {
   margin: 0 1rem;
   padding: 0.4rem 0.6rem;
   border-radius: 0.4rem;
-  background: rgba(229, 57, 53, 0.2);
-  border: 1px solid #e53935;
+  background: color-mix(in srgb, var(--color-danger) 20%, transparent);
+  border: 1px solid var(--color-danger);
   font-size: 0.85rem;
 }
 

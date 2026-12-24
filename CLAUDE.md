@@ -54,6 +54,8 @@ src/
   date.js          # Date utility helpers (UTC-safe)
   recurring.js     # Recurring-task rules: matching, instances, storage (T-006)
   toast.js         # App-wide toasts (showToast/dismissToast), rendered by ToastHost.vue (T-034)
+  dialog.js        # Dialog keyboard/focus rules (Escape, Tab trap, focus return) for GenericModal + Drawer (T-037)
+  theme.js         # Colour values JS needs (DEFAULT_ITEM_COLOR, DANGER_COLOR, SUCCESS_COLOR); CSS uses globals.css tokens (T-037)
   daySync.js       # Dashboard day saves: unsent-edit markers, retries, newer-wins on load, status (T-039)
   streaks.js       # Habit streaks: API row mapping, streak rules, logged-out storage (T-036)
   googleCalendar.js # Google Calendar connection client (status/connect/disconnect/settings)
@@ -160,6 +162,7 @@ Task metadata (T-012, `src/taskMeta.js`, all optional so older items keep workin
 CSS custom properties on `:root`: `--primaryColor`, `--secondaryColor`, `--accentColor`.  
 Persisted in `localStorage('siteColors')` as JSON. Applied on app mount.  
 `--tap-target-min` (44px, `globals.css`): minimum size for buttons/links on phones (`@media (max-width: 768px)`); the e2e mobile check (`expectFitsMobile`, `e2e/README.md`) fails under 40px.  
+Design tokens (T-037, `globals.css`, fixed, not user-editable): `--color-danger` / `--color-danger-hover` / `--color-on-danger`, `--color-success`, `--color-error-text` (error text on dark backgrounds), `--color-focus` (focus rings); `--radius-sm|md|lg`; `--space-1`…`--space-5`; `--font-size-sm|md|lg`. JS colour values live in `src/theme.js` (`DEFAULT_ITEM_COLOR` = the default list/event colour, `DANGER_COLOR`, `SUCCESS_COLOR`). Don't hard-code those colours anywhere else: `e2e/no-hardcoded-colors-unit.spec.js` fails. Buttons are `BaseButton`, modals `GenericModal` (`src/components/UI.md`).  
 Edited via the Settings page with `vue-color` color pickers.
 
 ---

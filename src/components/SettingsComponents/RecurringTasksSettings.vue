@@ -2,7 +2,7 @@
   <section class="recurring-settings" data-testid="recurring-settings">
     <div class="recurring-header">
       <h1>Recurring tasks</h1>
-      <button v-if="!form" type="button" class="rt-button primary" data-testid="rt-new" @click="startNew">+ New recurring task</button>
+      <BaseButton variant="primary" v-if="!form" data-testid="rt-new" @click="startNew">+ New recurring task</BaseButton>
     </div>
     <p class="rt-hint">
       Recurring tasks are added to the matching day's list on the dashboard when you open that day
@@ -81,8 +81,8 @@
       </ul>
 
       <div class="rt-actions">
-        <button type="submit" class="rt-button primary" data-testid="rt-save">Save</button>
-        <button type="button" class="rt-button" data-testid="rt-cancel" @click="cancel">Cancel</button>
+        <BaseButton variant="primary" type="submit" data-testid="rt-save">Save</BaseButton>
+        <BaseButton variant="secondary" data-testid="rt-cancel" @click="cancel">Cancel</BaseButton>
       </div>
     </form>
 
@@ -97,7 +97,7 @@
         data-testid="rt-rule"
         :data-rule-text="rule.text"
       >
-        <span class="rt-dot" :style="{ backgroundColor: rule.color || '#2196f3' }"></span>
+        <span class="rt-dot" :style="{ backgroundColor: rule.color || defaultItemColor }"></span>
         <div class="rt-rule-main">
           <div class="rt-rule-text">{{ rule.text }} <span v-if="rule.active === false" class="rt-badge">paused</span></div>
           <div class="rt-rule-desc" data-testid="rt-rule-desc">
@@ -106,11 +106,11 @@
           <div class="rt-rule-stats" data-testid="rt-rule-stats">{{ describeStats(stats[rule.id]) }}</div>
         </div>
         <div class="rt-rule-actions">
-          <button type="button" class="rt-button" data-testid="rt-edit" @click="edit(rule)">Edit</button>
-          <button type="button" class="rt-button" data-testid="rt-toggle" @click="toggleActive(rule)">
+          <BaseButton variant="secondary" data-testid="rt-edit" @click="edit(rule)">Edit</BaseButton>
+          <BaseButton variant="secondary" data-testid="rt-toggle" @click="toggleActive(rule)">
             {{ rule.active === false ? 'Resume' : 'Pause' }}
-          </button>
-          <button type="button" class="rt-button danger" data-testid="rt-delete" @click="remove(rule)">Delete</button>
+          </BaseButton>
+          <BaseButton variant="danger" data-testid="rt-delete" @click="remove(rule)">Delete</BaseButton>
         </div>
       </li>
     </ul>
@@ -122,6 +122,8 @@ import DaysOfTheWeek from '@/components/GeneralComponents/DaysOfTheWeek.vue';
 import { getTodayDate } from '@/date.js';
 import { loadRules, upsertRule, removeRule, restoreRule, describeRule, describeStats, validateRule, weekdayBit } from '@/recurring.js';
 import { showToast, dismissToast } from '@/toast.js';
+import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
+import { DEFAULT_ITEM_COLOR } from '@/theme';
 
 const to24 = (t) => {
   const m = /^(\d{1,2}):(\d{2})(am|pm)$/i.exec(t || '');
@@ -139,9 +141,9 @@ const to12 = (t) => {
 
 export default {
   name: 'RecurringTasksSettings',
-  components: { DaysOfTheWeek },
+  components: { BaseButton, DaysOfTheWeek },
   data() {
-    return { rules: [], stats: {}, form: null, errors: [], undoToastIds: [], left: false };
+    return { defaultItemColor: DEFAULT_ITEM_COLOR, rules: [], stats: {}, form: null, errors: [], undoToastIds: [], left: false };
   },
   computed: {
     isAuth() {
@@ -184,7 +186,7 @@ export default {
       const today = getTodayDate();
       this.errors = [];
       this.form = {
-        id: null, text: '', listTitle: 'Daily List', color: '#2196f3',
+        id: null, text: '', listTitle: 'Daily List', color: DEFAULT_ITEM_COLOR,
         time24: '09:00', durationMinutes: 30,
         type: 'daily', days: weekdayBit(today), intervalDays: 2, dayOfMonth: Number(today.slice(8)),
         startDate: today, endDate: '', active: true, createdAt: null,
@@ -293,20 +295,8 @@ export default {
 }
 .rt-field input[type="color"] { padding: 0.1rem; height: 2.25rem; }
 .rt-check { display: flex; align-items: center; gap: 0.4rem; }
-.rt-errors { flex-basis: 100%; margin: 0; padding-left: 1.1rem; color: #ff8a80; font-size: 0.85rem; }
+.rt-errors { flex-basis: 100%; margin: 0; padding-left: 1.1rem; color: var(--color-error-text); font-size: 0.85rem; }
 .rt-actions { flex-basis: 100%; display: flex; gap: 0.5rem; }
-.recurring-settings .rt-button {
-  background-color: var(--secondaryColor);
-  color: var(--accentColor);
-  border: 1px solid var(--secondaryColor);
-  border-radius: 0.4rem;
-  padding: 0.4rem 0.8rem;
-  cursor: pointer;
-  font: inherit;
-}
-.recurring-settings .rt-button:hover { border-color: var(--accentColor); }
-.recurring-settings .rt-button.primary { background-color: #2e7d32; border-color: #2e7d32; }
-.recurring-settings .rt-button.danger:hover { border-color: #ff8a80; color: #ff8a80; }
 .rt-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 .rt-empty { opacity: 0.7; }
 .rt-rule {

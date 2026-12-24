@@ -81,6 +81,7 @@
 <script>
 import draggable from 'vuedraggable';
 import { setComplete, touch } from '@/taskMeta.js';
+import { DEFAULT_ITEM_COLOR } from '@/theme';
 
 export const KANBAN_COLUMNS = [
   { key: 'todo', title: 'To do' },
@@ -124,7 +125,7 @@ export default {
             text: item.textString,
             description: item.description || '',
             attempts: Number(item.attempts) || 0,
-            color: item.color || list.color || '#2196f3',
+            color: item.color || list.color || DEFAULT_ITEM_COLOR,
             listTitle: list.title || '',
             time: [item.scheduledStartTime || item.scheduledTime, item.scheduledEndTime]
               .filter(Boolean).join(' – '),

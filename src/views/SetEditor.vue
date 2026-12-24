@@ -583,8 +583,8 @@ export default {
 }
 .header-btn:hover    { background: var(--secondaryColor); }
 .study-btn           { color: var(--accentColor); font-weight: 600; }
-.delete-btn          { color: #e53935; }
-.delete-btn:hover    { background: rgba(229, 57, 53, 0.12); }
+.delete-btn          { color: var(--color-danger); }
+.delete-btn:hover    { background: color-mix(in srgb, var(--color-danger) 12%, transparent); }
 
 /* ── Content ── */
 .editor-container {
@@ -645,7 +645,7 @@ export default {
 .icon-btn {
   background: none;
   border: none;
-  color: #e53935;
+  color: var(--color-danger);
   cursor: pointer;
   font-size: 1rem;
   padding: 0.3rem;
@@ -780,8 +780,8 @@ export default {
   padding: 0.05rem 0.4rem;
   font-size: 0.72rem;
 }
-.import-error  { color: #e53935; font-size: 0.85rem; margin: 0; }
-.copy-success  { color: #43a047; font-size: 0.85rem; margin: 0; }
+.import-error  { color: var(--color-danger); font-size: 0.85rem; margin: 0; }
+.copy-success  { color: var(--color-success); font-size: 0.85rem; margin: 0; }
 
 /* ── Footer ── */
 .editor-footer {

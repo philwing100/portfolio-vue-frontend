@@ -219,6 +219,7 @@ import { debounce } from 'lodash';
 import ContextMenu from '../ContextMenu.vue';
 import { upsertRule, loadRules, saveRules, recordCreated, weekdayBit } from '../../recurring.js';
 import { showToast, dismissToast } from '../../toast.js';
+import { DEFAULT_ITEM_COLOR } from '@/theme';
 
 const debouncedEmitLists = debounce((emitFn) => {
   emitFn();
@@ -295,7 +296,7 @@ export default {
                 list.visible = (index === this.currentListIndex);
               }
               if (list.color === undefined) {
-                list.color = '#2196f3';
+                list.color = DEFAULT_ITEM_COLOR;
               }
             });
           } else {
@@ -303,7 +304,7 @@ export default {
               title: this.listName || 'List 1',
               items: [...newValue],
               visible: true,
-              color: '#2196f3',
+              color: DEFAULT_ITEM_COLOR,
             }];
           }
         } else if (!newValue || newValue.length === 0) {
@@ -315,7 +316,7 @@ export default {
             title: this.listName || 'List 1',
             items: [this.createNewItem('')],
             visible: true,
-            color: '#2196f3',
+            color: DEFAULT_ITEM_COLOR,
           }];
         }
 
@@ -363,7 +364,7 @@ export default {
         title: this.listName || 'List 1',
         items: [this.createNewItem('')],
         visible: true,
-        color: '#2196f3',
+        color: DEFAULT_ITEM_COLOR,
       });
     }
   },
@@ -456,7 +457,7 @@ export default {
           title: this.listName || 'List 1',
           items: [this.createNewItem('')],
           visible: true,
-          color: '#2196f3',
+          color: DEFAULT_ITEM_COLOR,
         },
       ];
       this.currentListIndex = 0;
@@ -538,7 +539,7 @@ export default {
         title: `List ${this.lists.length + 1}`,
         items: [this.createNewItem('')],
         visible: true,
-        color: '#2196f3',
+        color: DEFAULT_ITEM_COLOR,
       };
       this.lists.push(newList);
       this.currentListIndex = this.lists.length - 1;
@@ -792,7 +793,7 @@ export default {
 
       const listColor =
         (this.lists[this.currentListIndex] && this.lists[this.currentListIndex].color) ||
-        '#2196f3';
+        DEFAULT_ITEM_COLOR;
 
       if (prevItem) {
         const prevEstimate = Number(prevItem.taskTimeEstimate) || 30;
@@ -839,7 +840,7 @@ export default {
 
       const listColor =
         (this.lists[this.currentListIndex] && this.lists[this.currentListIndex].color) ||
-        '#2196f3';
+        DEFAULT_ITEM_COLOR;
 
       const baseEstimate = Number(base.taskTimeEstimate) || 30;
       const baseStart = base.scheduledTime || base.scheduledStartTime || this.getNearestTime();
@@ -1074,7 +1075,7 @@ export default {
         title: this.listName || 'List 1',
         items: [this.createNewItem('')],
         visible: true,
-        color: '#2196f3',
+        color: DEFAULT_ITEM_COLOR,
       }];
       this.currentListIndex = 0;
       this.loadInitialData();
@@ -1445,7 +1446,7 @@ export default {
 
 .remove-list-btn-dropdown:hover {
   opacity: 1 !important;
-  color: #ff4d4f;
+  color: var(--color-danger);
 }
 
 .list-dropdown-divider {
@@ -1528,7 +1529,7 @@ export default {
 }
 
 .delete-btn {
-  background: #ff4d4f;
+  background: var(--color-danger);
   color: #fff;
   border: none;
 }
@@ -1598,8 +1599,8 @@ export default {
   margin: 0 0 0.75rem;
   padding: 0.4rem 0.6rem;
   border-radius: 0.4rem;
-  background: rgba(229, 57, 53, 0.2);
-  border: 1px solid #e53935;
+  background: color-mix(in srgb, var(--color-danger) 20%, transparent);
+  border: 1px solid var(--color-danger);
   color: var(--accentColor);
   font-size: 0.85rem;
 }

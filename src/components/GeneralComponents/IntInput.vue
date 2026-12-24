@@ -73,11 +73,11 @@ export default {
 }
 
 .input-field.error {
-  border-color: #dc3545;
+  border-color: var(--color-danger);
 }
 
 .error-message {
-  color: #dc3545;
+  color: var(--color-danger);
   font-size: 0.75rem;
   margin-top: 0.25rem;
 }

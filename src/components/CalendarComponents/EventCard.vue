@@ -11,7 +11,9 @@
         class="event-title"
         autofocus
       />
-      <Button class="close-btn" @click="$emit('close')">✕</Button>
+      <BaseButton variant="ghost" class="close-btn" aria-label="Close" @click="$emit('close')">
+        <font-awesome-icon icon="xmark" aria-hidden="true" />
+      </BaseButton>
     </div>
     <div class="event-card-body">
       <div class="event-time-row">
@@ -45,10 +47,10 @@
       <div v-if="localEvent.attempts" class="event-meta" data-testid="event-attempts">Missed {{ localEvent.attempts }}×</div>
     </div>
     <div class="event-card-footer">
-      <Button class="more-btn" @click="toggleDrawer" aria-label="List settings">
-        ⚙
-      </Button>
-      <Button class="save-btn" @click="saveEvent">Save</Button>
+      <BaseButton variant="secondary" class="more-btn" aria-label="List settings" @click="toggleDrawer">
+        <font-awesome-icon icon="gear" aria-hidden="true" />
+      </BaseButton>
+      <BaseButton variant="primary" class="save-btn" @click="saveEvent">Save</BaseButton>
     </div>
     <Drawer
       v-if="drawerOpen"
@@ -64,15 +66,16 @@
 <script>
 import TextField from '../GeneralComponents/TextField.vue';
 import TimeInput from '../ListItems/TimeInput.vue';
-import Button from '../GeneralComponents/Button.vue';
+import BaseButton from '../GeneralComponents/BaseButton.vue';
 import Drawer from './Drawer.vue';
+import { DEFAULT_ITEM_COLOR } from '@/theme';
 
 export default {
   name: 'EventCard',
   components: {
     TextField,
     TimeInput,
-    Button,
+    BaseButton,
     Drawer,
   },
   props: {
@@ -82,7 +85,7 @@ export default {
         textString: '',
         scheduledTime: '',
         endingTime: '',
-        color: '#2196f3',
+        color: DEFAULT_ITEM_COLOR,
       }),
     list: {
       type: Object,
@@ -171,13 +174,14 @@ export default {
   font-weight: 600;
 }
 
-.close-btn {
-  background: transparent;
-  color: var(--accentColor);
-  font-size: 1.25rem;
-  border: none;
-  cursor: pointer;
-  padding: 0.25rem 0.5rem;
+.event-card-header .close-btn {
+  width: 2.5rem;
+  height: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 1.1rem;
+  flex-shrink: 0;
 }
 
 .event-card-body {
@@ -243,28 +247,5 @@ export default {
   margin-top: 1rem;
 }
 
-.more-btn {
-  background: var(--secondaryColor);
-  color: var(--accentColor);
-  border-radius: 0.25rem;
-  font-weight: 500;
-  padding: 0.5rem 1.25rem;
-  border: none;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-.more-btn:hover {
-  background: var(--accentColor);
-  color: var(--primaryColor);
-}
 
-.save-btn {
-  background: var(--accentColor);
-  color: var(--primaryColor);
-  border-radius: 0.25rem;
-  font-weight: 600;
-  padding: 0.5rem 1.25rem;
-  border: none;
-  cursor: pointer;
-}
 </style>

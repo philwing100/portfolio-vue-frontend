@@ -71,7 +71,7 @@ export default {
 }
 
 .text-input.error {
-  border-color: #dc3545;
+  border-color: var(--color-danger);
 }
 
 .text-input::placeholder {
@@ -79,7 +79,7 @@ export default {
 }
 
 .error-message {
-  color: #dc3545;
+  color: var(--color-danger);
   font-size: 0.75rem;
   margin-top: 0.25rem;
 }
@@ -97,6 +97,6 @@ export default {
 }
 
 .character-count.error {
-  color: #dc3545;
+  color: var(--color-danger);
 }
 </style>

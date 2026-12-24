@@ -32,6 +32,7 @@
 import { getList, createList } from './api.js';
 import { getTodayDate, addDays } from './date.js';
 import { newItemMeta } from './taskMeta.js';
+import { DEFAULT_ITEM_COLOR } from '@/theme';
 
 export const RULES_PARENT_PAGE = 'recurring-tasks';
 export const RULES_DATE = '2000-01-01';
@@ -192,7 +193,7 @@ export function applyRules(lists, ymd, state, today = getTodayDate()) {
     const title = rule.listTitle || 'Recurring';
     let list = next.find((l) => (l.title || '') === title);
     if (!list) {
-      list = { title, items: [], visible: true, color: rule.color || '#2196f3' };
+      list = { title, items: [], visible: true, color: rule.color || DEFAULT_ITEM_COLOR };
       next.push(list);
     }
     // replace an empty placeholder row the UI adds to new lists

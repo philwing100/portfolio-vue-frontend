@@ -19,6 +19,7 @@ import {
   reconcileDay, applyReconcile, markVerified, recount,
 } from './daySync.js';
 import { carriedMeta, leaveDay } from './taskMeta.js';
+import { DEFAULT_ITEM_COLOR } from '@/theme';
 
 export const BACKLOG_PARENT_PAGE = 'backlog';
 export const BACKLOG_DATE = '2000-01-01';
@@ -194,11 +195,11 @@ export function addItemToLists(lists, item, into = null) {
   if (into && into.title) {
     target = next.find((l) => l.title === into.title);
     if (!target) {
-      target = { title: into.title, items: [], visible: true, color: into.color || '#2196f3' };
+      target = { title: into.title, items: [], visible: true, color: into.color || DEFAULT_ITEM_COLOR };
       next.push(target);
     }
   } else {
-    if (!next.length) next.push({ title: DEFAULT_LIST_TITLE, items: [], visible: true, color: '#2196f3' });
+    if (!next.length) next.push({ title: DEFAULT_LIST_TITLE, items: [], visible: true, color: DEFAULT_ITEM_COLOR });
     target = next.find((l) => l.visible !== false) || next[0];
   }
   if (target.items.length === 1 && !String(target.items[0]?.textString || '').trim()) target.items = [];

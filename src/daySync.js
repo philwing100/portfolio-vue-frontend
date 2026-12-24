@@ -23,6 +23,7 @@
 import { reactive } from 'vue';
 import store from './store';
 import { getList, createList } from './api.js';
+import { DEFAULT_ITEM_COLOR } from '@/theme';
 
 export const DASHBOARD_LIST_STORAGE_PREFIX = 'dashboard-list-object:';
 export const DASHBOARD_CONFLICT_PREFIX = 'dashboard-list-conflict:';
@@ -75,7 +76,7 @@ export function normalizeLists(lists) {
     title: list.title || `List ${index + 1}`,
     items: Array.isArray(list.items) ? list.items : [],
     visible: list.visible !== false,
-    color: list.color || '#2196f3',
+    color: list.color || DEFAULT_ITEM_COLOR,
   }));
 }
 

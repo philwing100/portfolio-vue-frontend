@@ -19,8 +19,8 @@
       />
     </div>
     <div class="button-row">
-      <Button :onClick="saveColors" variant="primary">Save</Button>
-      <Button :onClick="revertColors" variant="secondary">Revert</Button>
+      <BaseButton variant="primary" data-testid="settings-save" @click="saveColors">Save</BaseButton>
+      <BaseButton variant="secondary" data-testid="settings-revert" @click="revertColors">Revert</BaseButton>
     </div>
     <RecurringTasksSettings />
     <GoogleCalendarSettings />
@@ -31,7 +31,7 @@
 
 <script>
 import colorpicker from '@/components/SettingsComponents/ColorPicker.vue';
-import Button from '@/components/GeneralComponents/Button.vue';
+import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
 import RecurringTasksSettings from '@/components/SettingsComponents/RecurringTasksSettings.vue';
 import GoogleCalendarSettings from '@/components/SettingsComponents/GoogleCalendarSettings.vue';
 import DataSettings from '@/components/SettingsComponents/DataSettings.vue';
@@ -41,7 +41,7 @@ export default {
   name: 'SettingsView',
   components: {
     colorpicker,
-    Button,
+    BaseButton,
     RecurringTasksSettings,
     GoogleCalendarSettings,
     DataSettings,

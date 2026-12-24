@@ -67,8 +67,8 @@ export default {
 }
 .sync-status--offline { border-color: #fb8c00; }
 .sync-status--waiting { border-color: #fb8c00; }
-.sync-status--synced  { border-color: #43a047; }
-.sync-status--synced .sync-icon { color: #43a047; }
+.sync-status--synced  { border-color: var(--color-success); }
+.sync-status--synced .sync-icon { color: var(--color-success); }
 .sync-icon { display: inline-block; font-size: 0.9rem; line-height: 1; }
 .sync-icon.spin { animation: sync-spin 1s linear infinite; }
 @keyframes sync-spin { to { transform: rotate(360deg); } }

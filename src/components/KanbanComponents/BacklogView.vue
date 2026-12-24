@@ -14,7 +14,7 @@
           maxlength="500"
           data-testid="backlog-input"
         />
-        <button type="submit" class="backlog-btn primary" :disabled="!newText.trim()" data-testid="backlog-add">Add</button>
+        <BaseButton variant="primary" size="sm" type="submit" :disabled="!newText.trim()" data-testid="backlog-add">Add</BaseButton>
       </form>
       <p v-if="error" class="backlog-error" role="alert" data-testid="backlog-error">{{ error }}</p>
       <p v-else-if="notice" class="backlog-notice" role="status" data-testid="backlog-notice">{{ notice }}</p>
@@ -39,23 +39,19 @@
           >{{ item.description }}</div>
         </div>
         <div class="backlog-item-actions">
-          <button
-            type="button"
-            class="backlog-btn"
+          <BaseButton variant="secondary" size="sm"
             :aria-expanded="String(expandedId === item.id)"
             :aria-label="`${expandedId === item.id ? 'Close' : 'Edit'} the description of '${item.textString}'`"
             :title="expandedId === item.id ? 'Close' : 'Description'"
             data-testid="backlog-expand"
             @click="toggleExpanded(item)"
-          >{{ expandedId === item.id ? 'Done' : 'Notes' }}</button>
-          <button
-            type="button"
-            class="backlog-btn"
+          >{{ expandedId === item.id ? 'Done' : 'Notes' }}</BaseButton>
+          <BaseButton variant="secondary" size="sm"
             :disabled="!!busyId"
             :aria-label="`Move '${item.textString}' to today`"
             data-testid="backlog-today"
             @click="$emit('schedule', item, today)"
-          >Today</button>
+          >Today</BaseButton>
           <select
             class="backlog-select"
             :disabled="!!busyId"
@@ -67,14 +63,12 @@
             <option value="" disabled>This week…</option>
             <option v-for="day in weekDays" :key="day.date" :value="day.date">{{ day.label }}</option>
           </select>
-          <button
-            type="button"
-            class="backlog-btn danger"
+          <BaseButton variant="ghost" size="sm" class="backlog-delete"
             :disabled="!!busyId"
             :aria-label="`Delete '${item.textString}'`"
             data-testid="backlog-delete"
             @click="$emit('delete', item)"
-          >✕</button>
+          >✕</BaseButton>
         </div>
         <div v-if="expandedId === item.id" class="backlog-item-editor">
           <textarea
@@ -102,9 +96,11 @@
 <script>
 import { getTodayDate, weekDates, describeDate } from '@/date.js';
 import { shortDateTime } from '@/taskMeta.js';
+import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
 
 export default {
   name: 'BacklogView',
+  components: { BaseButton },
   props: {
     items: { type: Array, required: true },   // backlog items { id, textString, createdAt, description?, attempts? }
     busyId: { type: String, default: null },  // item being moved/deleted right now
@@ -207,8 +203,8 @@ export default {
   margin: 0.5rem 0 0;
   padding: 0.4rem 0.6rem;
   border-radius: 0.4rem;
-  background: rgba(229, 57, 53, 0.2);
-  border: 1px solid #e53935;
+  background: color-mix(in srgb, var(--color-danger) 20%, transparent);
+  border: 1px solid var(--color-danger);
   font-size: 0.85rem;
 }
 .backlog-notice { margin: 0.5rem 0 0; font-size: 0.85rem; opacity: 0.8; }
@@ -264,24 +260,20 @@ export default {
 .backlog-textarea:focus { outline: none; border-color: var(--accentColor); }
 .backlog-meta { font-size: 0.72rem; opacity: 0.75; }
 .backlog-item-actions { display: flex; gap: 0.35rem; align-items: center; flex-shrink: 0; }
-.backlog .backlog-btn,
 .backlog .backlog-select {
-  background: transparent;
+  background-color: var(--secondaryColor);
   color: var(--accentColor);
   border: 1px solid var(--primaryColor);
-  border-radius: 0.3rem;
+  border-radius: var(--radius-md);
   padding: 0.3rem 0.55rem;
   min-height: 2rem;
+  max-width: 9rem;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: var(--font-size-sm);
   cursor: pointer;
 }
-.backlog .backlog-select { background-color: var(--secondaryColor); max-width: 9rem; }
-.backlog .backlog-btn.primary { border-color: var(--secondaryColor); background-color: var(--secondaryColor); }
-.backlog .backlog-btn:hover:not(:disabled) { background-color: var(--primaryColor); }
-.backlog .backlog-btn.danger:hover:not(:disabled) { background-color: #e53935; border-color: #e53935; color: #fff; }
-.backlog .backlog-btn:disabled,
 .backlog .backlog-select:disabled { opacity: 0.5; cursor: default; }
+.backlog .backlog-delete:hover:not(:disabled) { background-color: var(--color-danger); color: var(--color-on-danger); }
 .backlog-empty { text-align: center; opacity: 0.65; font-size: 0.9rem; margin-top: 2rem; }
 
 @media (max-width: 768px) {

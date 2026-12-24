@@ -24,8 +24,8 @@
     </template>
 
     <template #footer>
-      <button class="modal-btn" @click="$emit('close')">Cancel</button>
-      <button class="modal-btn primary" @click="save">Save</button>
+      <BaseButton variant="secondary" @click="$emit('close')">Cancel</BaseButton>
+      <BaseButton variant="primary" @click="save">Save</BaseButton>
     </template>
   </GenericModal>
 </template>
@@ -34,12 +34,13 @@
 import GenericModal from '@/components/GeneralComponents/GenericModal.vue';
 import TextField from '@/components/GeneralComponents/TextField.vue';
 import Dropdown from '@/components/GeneralComponents/Dropdown.vue';
+import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
 
 const emptyFolder = () => ({ id: null, title: '', color: '#4CAF50', parentFolderId: null });
 
 export default {
   name: 'FolderModal',
-  components: { GenericModal, TextField, Dropdown },
+  components: { BaseButton, GenericModal, TextField, Dropdown },
   props: {
     isOpen: { type: Boolean, default: false },
     folder: { type: Object, default: null },
@@ -126,17 +127,4 @@ export default {
   font-weight: 600;
   color: var(--accentColor);
 }
-.modal-btn {
-  padding: 0.5rem 1.1rem;
-  border: none;
-  border-radius: 0.375rem;
-  background: var(--primaryColor);
-  color: var(--accentColor);
-  cursor: pointer;
-  font-size: 0.875rem;
-  transition: opacity 0.2s;
-}
-.modal-btn:hover   { opacity: 0.8; }
-.modal-btn.primary { background: var(--accentColor); color: var(--primaryColor); }
-.modal-btn.danger  { background: #e53935; color: #fff; }
 </style>

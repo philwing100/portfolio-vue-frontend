@@ -1,5 +1,5 @@
 <template>
-  <GenericModal :isOpen="isOpen" @close="$emit('close')">
+  <GenericModal :isOpen="isOpen" persistent @close="$emit('close')">
     <template #header>
       <span class="modal-title">{{ isEdit ? 'Edit Set' : 'New Set' }}</span>
     </template>
@@ -98,8 +98,8 @@
               />
 
               <div class="io-actions">
-                <button class="modal-btn" @click="doImport">Import</button>
-                <button class="modal-btn" @click="doExport">Export</button>
+                <BaseButton variant="secondary" @click="doImport">Import</BaseButton>
+                <BaseButton variant="secondary" @click="doExport">Export</BaseButton>
               </div>
 
               <p v-if="importError" class="import-error">{{ importError }}</p>
@@ -110,8 +110,8 @@
     </template>
 
     <template #footer>
-      <button class="modal-btn" @click="$emit('close')">Cancel</button>
-      <button class="modal-btn primary" @click="save">Save</button>
+      <BaseButton variant="secondary" @click="$emit('close')">Cancel</BaseButton>
+      <BaseButton variant="primary" @click="save">Save</BaseButton>
     </template>
   </GenericModal>
 </template>
@@ -122,6 +122,7 @@ import TextField    from '@/components/GeneralComponents/TextField.vue';
 import Tabs         from '@/components/GeneralComponents/Tabs.vue';
 import Dropdown     from '@/components/GeneralComponents/Dropdown.vue';
 import IntInput     from '@/components/GeneralComponents/IntInput.vue';
+import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
 
 const TABS = [
   { label: 'Cards',           slotName: 'cards'       },
@@ -159,7 +160,7 @@ const DELIMITER_LS_KEY = 'flashcard-import-export-delimiters';
 
 export default {
   name: 'SetModal',
-  components: { GenericModal, TextField, Tabs, Dropdown, IntInput },
+  components: { BaseButton, GenericModal, TextField, Tabs, Dropdown, IntInput },
 
   props: {
     isOpen:  { type: Boolean, default: false },
@@ -427,7 +428,7 @@ export default {
   gap: 0.5rem;
 }
 .import-error {
-  color: #e53935;
+  color: var(--color-danger);
   font-size: 0.8rem;
   margin: 0;
 }
@@ -438,17 +439,4 @@ export default {
   font-weight: 600;
   color: var(--accentColor);
 }
-.modal-btn {
-  padding: 0.5rem 1.1rem;
-  border: none;
-  border-radius: 0.375rem;
-  background: var(--primaryColor);
-  color: var(--accentColor);
-  cursor: pointer;
-  font-size: 0.875rem;
-  transition: opacity 0.2s;
-}
-.modal-btn:hover   { opacity: 0.8; }
-.modal-btn.primary { background: var(--accentColor); color: var(--primaryColor); }
-.modal-btn.danger  { background: #e53935; color: #fff; }
 </style>
