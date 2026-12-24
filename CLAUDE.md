@@ -7,7 +7,9 @@ https://github.com/philwing100/portfolio-backend (local: `D:\Dev\portfolio-backe
 
 **How to connect to every service (backend API, Supabase, Google, Vercel, GitHub, local tools, test fakes): see `CONNECTORS.md` in the backend repo** (`D:\Dev\portfolio-backend\CONNECTORS.md`, [on GitHub](https://github.com/philwing100/portfolio-backend/blob/main/CONNECTORS.md)). Never print or commit secrets.
 
-Tickets/backlog: `D:\Dev\portfolio-tasks` (dashboard at http://127.0.0.1:4000). UI tests: `npm run test:e2e`; before committing run `npm run check` (lint + build + tests, see Tests below).
+Tickets/backlog: `D:\Dev\portfolio-tasks` (dashboard at http://127.0.0.1:4000). UI tests: see Tests below (agents run only the relevant specs, never the full suite).
+
+**Finished tickets go to `main`.** A ticket counts as done only once its branch is merged into `main`. Finish on the feature branch (relevant specs pass, lint and build clean), merge it into `main`, then move the ticket to `tasks/done/` with the merge commit noted. Don't leave done work on unmerged branches. Pushing `main` deploys to Vercel, so ask the user before pushing.
 
 Read your caveman skill.
 ---
@@ -432,8 +434,8 @@ Quick-reference for every reusable component — props, emits, and usage snippet
 - The dev server is reused on :8080 or started; set `E2E_PORT` to use another port (required in git worktrees so they don't test another checkout's server).
 - Time: use `page.clock.install({ time })` when the code under test debounces with lodash (`setFixedTime` freezes `Date.now`, so `debounce` never fires); `setFixedTime` is fine otherwise.
 - Mobile layout: `expectFitsMobile(page, { name, allow, allowSmallTargets, allowSmallText })` from `e2e/support/mobile-layout.js` (page width, cut-off content, 40 px tap targets, 12 px text, screenshot to `test-results/mobile/`). Use it in mobile specs; see `e2e/README.md`.
-- Every fix/feature comes with tests; run the full suite before committing. Details: `e2e/README.md`.
-- **Run `npm run check` before committing**: `npm run lint`, then `npm run build`, then `npm run test:e2e` (set `E2E_PORT` in a worktree). Stops at the first failure.
+- Every fix/feature comes with tests. **Agents: never run the full e2e suite** (`npm run test:e2e` or `npm run check`). Run only the spec files relevant to your change (`npx playwright test e2e/<file>.spec.js --workers=1`, set `E2E_PORT` in a worktree), one run at a time, no ad-hoc browser scripts: the user wants few browsers open. Details: `e2e/README.md`.
+- **Before committing**: `npm run lint`, `npm run build`, then the relevant specs. (`npm run check` runs lint + build + the full suite; agents don't use it.)
 - `npm run lint` runs ESLint directly (the Vue CLI lint plugin isn't installed) with `--max-warnings 0`; it is at **0 errors and must stay there**. Config: `.eslintrc.js` (moved out of `package.json` in T-038 so exceptions carry their reason; the only one is `multi-word-component-names` for the `<script setup>` `Button.vue`, until T-037 replaces it). Give new components a multi-word `name`.
 - `npm audit` lists dev-only findings in the Vue CLI dev server and `glob`. The production dependencies (`npm audit --omit=dev`) are clean. `overrides` in `package.json` pin patched versions of some build-tool dependencies.
 
