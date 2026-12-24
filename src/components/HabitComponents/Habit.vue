@@ -1,8 +1,9 @@
 <template>
-  <div class="habit-card" :class="{ inactive: !isActiveToday }" @click="handleCardClick">
+  <div class="habit-card" :class="{ inactive: !isActiveToday, done: lastUpdatedToday }" data-testid="habit-card"
+    :data-habit-id="habit.id" @click="handleCardClick">
     <div class="habit-left">
-      <span class="current-streak">🔥 {{ habit.currentStreak }}</span>
-      <span class="habit-title">{{ habit.title }}</span>
+      <span class="current-streak" data-testid="habit-current-streak">🔥 {{ habit.currentStreak }}</span>
+      <span class="habit-title" data-testid="habit-title">{{ habit.title }}</span>
     </div>
 
     <div class="habit-bar-container">
@@ -26,8 +27,9 @@
     </div>
 
     <div class="habit-right">
-      <span class="highest-streak">🏆 {{ habit.highestStreak }}</span>
-      <button class="gear-btn" @click.stop="$emit('edit', habit)">
+      <span class="highest-streak" data-testid="habit-highest-streak">🏆 {{ habit.highestStreak }}</span>
+      <button class="gear-btn" type="button" data-testid="habit-edit" :aria-label="`Edit ${habit.title}`"
+        @click.stop="$emit('edit', habit)">
         <font-awesome-icon :icon="gearIcon" />
       </button>
     </div>
@@ -35,41 +37,34 @@
 </template>
 
 <script>
-import { getTodayDate } from "../../date.js";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { faCog } from "@fortawesome/free-solid-svg-icons";
-import { axiosPost } from '../../api.js';
+import { canCheckIn, isScheduledOn, localYmd } from "@/streaks";
 
-function lightenDarkenColor(rgb, amount) {
-  const parts = rgb.match(/\d+/g).map(Number);
-  return `rgb(${parts.map((c) => Math.min(255, Math.max(0, c + amount))).join(",")})`;
-}
-
+// A habit card. Clicking it emits `check-in`; the parent (Habits.vue) applies the change, saves it
+// and rolls back on failure. This component never changes its `habit` prop.
 export default {
   name: "Habit",
   components: { FontAwesomeIcon },
   props: {
-    habit: Object,
+    habit: { type: Object, required: true },
   },
+  emits: ["check-in", "edit"],
   data() {
     return {
       shouldAnimate: false,
     };
   },
   computed: {
-    todayBit() {
-      const today = new Date().getDay();
-      return [64, 1, 2, 4, 8, 16, 32][today];
-    },
     isActiveToday() {
-      return (this.habit.days & this.todayBit) > 0;
+      return isScheduledOn(this.habit);
     },
     barPercentage() {
-      const pct = (this.habit.currentStreak / (this.habit.goal || 1)) * 100;
+      const pct = ((Number(this.habit.currentStreak) || 0) / (this.habit.goal || 1)) * 100;
       return Math.min(pct, 100);
     },
     lastUpdatedToday() {
-      return this.habit.lastUpdated === getTodayDate();
+      return this.habit.lastUpdated === localYmd();
     },
     gearIcon() {
       return faCog;
@@ -77,31 +72,14 @@ export default {
     waveColors() {
       return [
         this.habit.color
-      ];//Later can add this back correctly to have waves going along the bars. 
+      ];//Later can add this back correctly to have waves going along the bars.
     },//Perhaps a wave from left to right along the progress bar.
   },
   methods: {
     handleCardClick() {
-      if (!this.isActiveToday || this.lastUpdatedToday) return;
-      //Update the ui values immediately without waiting
-      let temp = this.habit.highestStreak;
-
-      this.habit.currentStreak = this.habit.currentStreak + 1;
-      this.habit.highestStreak = Math.max(this.habit.currentStreak, this.habit.highestStreak);
-      this.habit.lastUpdated = getTodayDate();
-
-      //Send to backend since it does its own increment calculation from internal date
-      if (this.$store.state.isAuthenticated) {
-        axiosPost('/streaks/', 'incrementStreak', this.habit).then(result => {
-          if (!result.success) {
-            //If backend doesnt agree then send values back down
-            this.habit.currentStreak = this.habit.currentStreak - 1;
-            this.habit.highestStreak = temp;
-            console.log("Can't increment again today");
-          }
-        });
-      }
+      if (!canCheckIn(this.habit)) return;
       this.shouldAnimate = true;
+      this.$emit("check-in", this.habit);
     },
   },
 };
@@ -122,6 +100,10 @@ export default {
 
 .habit-card.inactive {
   opacity: 0.4;
+  cursor: default;
+}
+
+.habit-card.done {
   cursor: default;
 }
 

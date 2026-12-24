@@ -33,6 +33,12 @@ with idempotent ids, legacy `POST /cards/:id/review`; `backend.mode = 'no-batch'
 answers), `storedQueue(page)`. Specs: `e2e/offline-study.spec.js` (UI) and `e2e/review-queue-unit.spec.js`
 (Node-only unit tests of `src/studyOffline/reviewQueue.js`, desktop project only).
 
+Streaks (T-036): `e2e/habits.spec.js`. The fake `/streaks` is stateful and returns snake_case rows like the real
+backend: seed with `mockApi.setStreaks(rows)`, pin its date with `mockApi.streaksToday`, fail one action with
+`mockApi.streakFailures.<action> = 500`, inspect parsed request data with `mockApi.streakCalls(action)`.
+Use `page.clock.install({ time })` there, not `setFixedTime`: with a frozen `Date.now` Vue 3 drops a click that bubbles
+from a child's own click handler to a parent handler (the add tile around `AddButton`).
+
 ## Mobile layout check (T-025)
 
 The `mobile` project (Pixel 7, 412 x 915) proves things *work* on a phone; `expectFitsMobile`

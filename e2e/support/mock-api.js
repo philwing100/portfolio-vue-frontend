@@ -40,6 +40,74 @@ class MockApi {
     this.googleCalendars = [
       { id: 'test@example.com', summary: 'test@example.com', primary: true, accessRole: 'owner', backgroundColor: '#9fc6e7' },
     ];
+    // Habit streaks (T-036): rows shaped like the real backend's (snake_case, last_updated YYYY-MM-DD).
+    this.streaks = [];
+    this.streakSeq = 0;
+    this.streaksToday = null;     // 'YYYY-MM-DD' the fake's CURRENT_DATE (null = local today)
+    this.streakFailures = {};     // { [action]: status } e.g. { incrementStreak: 500 }
+  }
+
+  /** Seed the user's habits: [{ streak_id?, title, current_streak, highest_streak, days, last_updated, ... }]. */
+  setStreaks(rows) {
+    this.streaks = rows.map((r) => {
+      const streak_id = r.streak_id ?? this.streakSeq + 1;
+      this.streakSeq = Math.max(this.streakSeq, streak_id);
+      return {
+        user_id: this.user.id, title: null, notes: null, goal: null, tag: null, days: 127, last_updated: null,
+        color: '#00BFFF', current_streak: 0, highest_streak: 0, ...r, streak_id,
+      };
+    });
+  }
+
+  /** Same behaviour as the backend's routes/streaks.js (ownership 404s, server ids, once-per-day check-in). */
+  handleStreaks(body, json) {
+    const action = body?.action;
+    if (this.streakFailures[action]) return json(this.streakFailures[action], { success: false, error: 'Server error' });
+    let data = {};
+    try { data = typeof body.data === 'string' ? JSON.parse(body.data) : (body.data || {}); } catch { return json(400, { success: false }); }
+    const pad = (n) => String(n).padStart(2, '0');
+    const now = new Date();
+    const today = this.streaksToday || `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const find = (id) => this.streaks.find((s) => s.streak_id === Number(id));
+    const copy = (row) => ({ ...row });
+
+    if (action === 'getStreaks') return json(200, { success: true, data: this.streaks.map(copy) });
+    if (action === 'incrementStreak') {
+      const s = find(data.id);
+      if (!s) return json(404, { success: false, message: 'Habit not found' });
+      if (s.last_updated === today) return json(200, { success: false, message: 'Streak already updated today.', data: copy(s) });
+      s.current_streak += 1;
+      s.highest_streak = Math.max(s.highest_streak, s.current_streak);
+      s.last_updated = today;
+      return json(200, { success: true, data: copy(s) });
+    }
+    if (action === 'updateStreak') {
+      const h = data.updatedHabit || {};
+      const fields = { title: h.title, notes: h.notes, goal: h.goal, tag: h.tag, days: h.days, color: h.color };
+      if (h.id == null) {
+        this.streakSeq += 1;
+        const row = { streak_id: this.streakSeq, user_id: this.user.id, current_streak: 0, highest_streak: 0, last_updated: null, ...fields };
+        this.streaks.push(row);
+        return json(201, { success: true, data: copy(row) });
+      }
+      const s = find(h.id);
+      if (!s) return json(404, { success: false, message: 'Habit not found' });
+      Object.assign(s, fields);
+      return json(200, { success: true, data: copy(s) });
+    }
+    if (action === 'deleteStreak') {
+      if (!find(data.habitId)) return json(404, { success: false, message: 'Habit not found' });
+      this.streaks = this.streaks.filter((s) => s.streak_id !== Number(data.habitId));
+      return json(200, { success: true });
+    }
+    return json(400, { error: 'Invalid action' });
+  }
+
+  /** Bodies (parsed `data`) of the /streaks requests for one action. */
+  streakCalls(action) {
+    return this.calls('/streaks', 'POST')
+      .filter((r) => r.body?.action === action)
+      .map((r) => (typeof r.body.data === 'string' ? JSON.parse(r.body.data) : r.body.data));
   }
 
   /** Mark Google Calendar as connected (or revoked) for the fake user. */
@@ -157,8 +225,8 @@ class MockApi {
       return json(200, { calendars: this.googleCalendars });
     }
 
-    // ── streaks / flashcards: empty but valid ───────────────────────────
-    if (path === '/streaks') return json(200, { success: true, data: [] });
+    // ── streaks (stateful, T-036) / flashcards: empty but valid ─────────
+    if (path === '/streaks') return this.handleStreaks(body, json);
     if (path.startsWith('/flashcards')) return json(200, { success: true, data: [] });
 
     return json(200, { success: true });
