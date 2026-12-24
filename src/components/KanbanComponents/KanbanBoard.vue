@@ -9,7 +9,7 @@
     >
       <h2 class="kanban-column-title">
         {{ column.title }}
-        <span class="kanban-count" :data-testid="`kanban-count-${column.key}`">{{ column.cards.length }}</span>
+        <span class="kanban-count" :data-testid="`kanban-count-${column.key}`">{{ filter ? `${column.cards.length} / ${column.total}` : column.cards.length }}</span>
       </h2>
 
       <draggable
@@ -75,7 +75,7 @@
           </article>
         </template>
         <template #footer>
-          <div v-if="!column.cards.length" class="kanban-empty">Drop tasks here</div>
+          <div v-if="!column.cards.length" class="kanban-empty">{{ filter ? 'No matching tasks' : 'Drop tasks here' }}</div>
           <BaseButton
             v-if="addEnabled"
             variant="ghost"
@@ -128,6 +128,7 @@ export default {
     busy: { type: Boolean, default: false },
     addEnabled: { type: Boolean, default: false }, // "+ Add task" at the foot of each column (T-055)
     highlightId: { type: String, default: null },  // itemId of a just-added card: shown and highlighted
+    filter: { type: Function, default: null }, // T-059: (card) => show it?; null = show all
   },
   emits: ['update:lists', 'move-to-backlog', 'add'],
   watch: {
@@ -136,7 +137,8 @@ export default {
     },
   },
   computed: {
-    columns() {
+    /** The columns with all their cards (see `columns` for what is shown). */
+    allColumns() {
       const columns = KANBAN_COLUMNS.map((c) => ({ ...c, cards: [] }));
       const byKey = Object.fromEntries(columns.map((c) => [c.key, c]));
       this.lists.forEach((list, listIndex) => {
@@ -155,6 +157,7 @@ export default {
             attempts: Number(item.attempts) || 0,
             color: item.color || list.color || DEFAULT_ITEM_COLOR,
             listTitle: list.title || '',
+            done: !!item.complete, // for the filters (T-059)
             time: [item.scheduledStartTime || item.scheduledTime, item.scheduledEndTime]
               .filter(Boolean).join(' – '),
           });
@@ -163,6 +166,14 @@ export default {
       // T-058: by boardRank, then the unranked cards in list/item order
       columns.forEach((column) => { column.cards = sortByRank(column.cards); });
       return columns;
+    },
+    /** The columns as shown: `cards` = the cards `filter` keeps (T-059), `total` = all of them. */
+    columns() {
+      return this.allColumns.map((column) => ({
+        ...column,
+        total: column.cards.length,
+        cards: this.filter ? column.cards.filter(this.filter) : column.cards,
+      }));
     },
   },
   methods: {

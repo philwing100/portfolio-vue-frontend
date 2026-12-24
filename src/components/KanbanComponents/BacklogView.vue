@@ -2,7 +2,7 @@
   <section class="backlog" data-testid="backlog">
     <header class="backlog-header">
       <h2 class="backlog-title">
-        Backlog <span class="backlog-count" data-testid="backlog-count">{{ items.length }}</span>
+        Backlog <span class="backlog-count" data-testid="backlog-count">{{ filter ? `${shownCount} / ${items.length}` : items.length }}</span>
       </h2>
       <form class="backlog-add" @submit.prevent="add">
         <input
@@ -38,6 +38,7 @@
       <li
         class="backlog-item"
         :class="{ busy: busyId === item.id }"
+        v-show="!filter || filter(item)"
         data-testid="backlog-item"
         :data-text="item.textString"
         :data-id="item.id"
@@ -108,6 +109,8 @@
     <p v-else class="backlog-empty" data-testid="backlog-empty">
       Nothing in the backlog. Add tasks here that don't belong to a day yet.
     </p>
+    <!-- T-059: rows the filter hides stay in the list (v-show), so their order is untouched -->
+    <p v-if="filter && items.length && !shownCount" class="backlog-empty" data-testid="backlog-no-match">No matching tasks</p>
   </section>
 </template>
 
@@ -125,6 +128,7 @@ export default {
     busyId: { type: String, default: null },  // item being moved/deleted right now
     error: { type: String, default: '' },
     notice: { type: String, default: '' },
+    filter: { type: Function, default: null }, // T-059: (item) => show it?; null = show all
   },
   emits: ['add', 'delete', 'schedule', 'update-description', 'reorder'], // reorder: the items in their new order (T-058)
   data() {
@@ -139,6 +143,9 @@ export default {
         const d = describeDate(date);
         return { date, label: `${d.weekday} ${d.day} ${d.month}${date === this.today ? ' (today)' : ''}` };
       });
+    },
+    shownCount() {
+      return this.filter ? this.items.filter(this.filter).length : this.items.length;
     },
   },
   methods: {

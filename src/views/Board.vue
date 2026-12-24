@@ -24,6 +24,13 @@
         >{{ v.label }}</button>
       </div>
     </div>
+    <BoardFilterBar
+      v-model="filters"
+      :view="view"
+      :lists="filterListTitles"
+      :shown="filterCounts.shown"
+      :total="filterCounts.total"
+    />
 
     <DaySyncNotice :currentDate="currentDate" />
 
@@ -39,6 +46,7 @@
             :busy="dayActionBusy"
             :addEnabled="true"
             :highlightId="highlightId"
+            :filter="cardFilter"
             @move-to-backlog="moveCardToBacklog"
             @add="(status) => openAddSheet({ status })"
           />
@@ -49,6 +57,7 @@
           :busyId="busyId"
           :error="error"
           :notice="notice"
+          :filter="backlogFilter"
           @add="addToBacklog"
           @delete="(item) => (pendingDelete = item)"
           @schedule="moveToDay"
@@ -99,6 +108,10 @@ import DaySyncNotice from '@/components/DashboardComponents/DaySyncNotice.vue';
 import TaskSheet from '@/components/KanbanComponents/TaskSheet.vue';
 import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
 import { showToast, dismissToast, toastState } from '@/toast.js';
+import BoardFilterBar from '@/components/KanbanComponents/BoardFilterBar.vue';
+import {
+  loadFilters, saveFilters, isFiltering, matchesFilters, backlogTask, dayTasks, dayListTitles,
+} from '../boardFilters.js';
 import './cssViews/Dashboard.css';
 import dayLists from '../mixins/dayLists.js';
 import { addDays, describeDate } from '../date.js';
@@ -121,6 +134,7 @@ export default {
   mixins: [dayLists],
   components: {
     KanbanBoard, BacklogView, DateInput, ConfirmDialog, DaySyncStatus, DaySyncNotice, TaskSheet, BaseButton,
+    BoardFilterBar,
   },
   data() {
     const saved = localStorage.getItem(VIEW_STORAGE_KEY);
@@ -135,6 +149,7 @@ export default {
       sheet: { open: false, defaults: {} }, // the "Add task" sheet (T-055)
       highlightId: null, // a card just added to the board's day
       fabLift: 0,        // px from the bottom for the + button while toasts are shown
+      filters: loadFilters(), // T-059: search + quick filters, per tab (sessionStorage)
     };
   },
   computed: {
@@ -148,6 +163,25 @@ export default {
     toastCount() {
       return toastState.toasts.length;
     },
+    // T-059: what the filter bar shows and what the board / backlog let through
+    cardFilter() {
+      if (!isFiltering(this.filters, 'board')) return null;
+      const filters = this.filters;
+      return (card) => matchesFilters(filters, card, 'board');
+    },
+    backlogFilter() {
+      if (!isFiltering(this.filters, 'backlog')) return null;
+      const filters = this.filters;
+      return (item) => matchesFilters(filters, backlogTask(item), 'backlog');
+    },
+    filterListTitles() {
+      return dayListTitles(this.dailyLists);
+    },
+    filterCounts() {
+      const tasks = this.view === 'board' ? dayTasks(this.dailyLists) : this.backlog.items.map(backlogTask);
+      const view = this.view;
+      return { shown: tasks.filter((t) => matchesFilters(this.filters, t, view)).length, total: tasks.length };
+    },
   },
   watch: {
     toastCount() {
@@ -159,6 +193,9 @@ export default {
         if (t.boardDay && t.date === oldDate) dismissToast(t.id);
         return !(t.boardDay && t.date === oldDate);
       });
+    },
+    filters(value) {
+      saveFilters(value);
     },
   },
   methods: {
@@ -355,6 +392,10 @@ export default {
 
 <style scoped>
 .board-heading { flex: 1; }
+/* T-059: the filter bar takes its height from the board, not from the (fixed-height) page */
+.board-page { display: flex; flex-direction: column; }
+.board-page > .top-row { flex-shrink: 0; }
+.board-page > .page-container { flex: 1 1 0; min-height: 0; height: auto; }
 .board-day {
   flex: 1;
   align-self: stretch;
