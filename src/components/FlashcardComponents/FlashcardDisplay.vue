@@ -2,11 +2,11 @@
   <div class="card-scene" @click="flip">
     <div class="card-inner" :class="{ flipped: isFlipped }">
       <div class="card-face card-front">
-        <div class="card-label">Front</div>
+        <div class="card-label">{{ card.frontLabel || 'Front' }}</div>
         <div class="card-content">{{ card.front }}</div>
       </div>
       <div class="card-face card-back">
-        <div class="card-label">Back</div>
+        <div class="card-label">{{ card.backLabel || 'Back' }}</div>
         <div class="card-content">{{ card.back }}</div>
       </div>
     </div>

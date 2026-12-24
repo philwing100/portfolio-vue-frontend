@@ -40,6 +40,8 @@ export function normalizeCard(c, setId) {
     front: c.term,
     back:  c.definition,
     setId,
+    // Mixed-deck endpoints (/cards/all, /study/folder) send each card's deck settings (T-017)
+    promptSide: c.set_study_settings?.prompt_side ?? null,
     anki: c.repetitions === 0 ? null : {
       easeFactor:  c.ease_factor,
       interval:    c.interval_days,
@@ -62,6 +64,8 @@ export function normalizeSet(s) {
     // Prefer backend's folder_id; fall back to legacy description JSON for older records
     folderId:  s.folder_id ?? meta.folderId ?? null,
     options:   meta.options ?? { newPerDay: 20, orderMode: 'random' },
+    // Per-deck study settings (T-017); promptSide null = follow the global "Start with side"
+    studySettings: { promptSide: s.study_settings?.prompt_side ?? null },
     cards:     (s.cards || []).map(c => normalizeCard(c, s.set_id)),
     // Cached counts from folder-view endpoint (avoids fetching full cards just to render badges)
     cardCount: s.card_count ?? null,
@@ -124,6 +128,8 @@ function serializeSetPayload(set) {
     // options remain in description; backend has no native field for them
     description: JSON.stringify({ options: set.options }),
     tags: [],
+    // null clears the deck's choice (back to the global default)
+    study_settings: { prompt_side: set.studySettings?.promptSide ?? null },
   };
 }
 

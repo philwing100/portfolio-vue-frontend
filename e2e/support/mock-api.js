@@ -3,6 +3,7 @@
 // independent of the real backend and never write to the real database.
 
 const API_ORIGIN = 'http://localhost:3000';
+const { FlashcardFake } = require('./mock-flashcards');
 
 function b64url(obj) {
   return Buffer.from(JSON.stringify(obj)).toString('base64url');
@@ -39,6 +40,7 @@ class MockApi {
     this.origin = 'http://localhost:8080'; // page origin, for CORS (updated per request)
     // Google Calendar connection (foundation for T-009/T-010)
     this.google = { connected: false, status: null, email: null, scopes: [], connectedAt: null, settings: {} };
+    this.flashcards = new FlashcardFake(); // decks + cards (./mock-flashcards.js, T-017)
     this.googleCalendars = [
       { id: 'test@example.com', summary: 'test@example.com', primary: true, accessRole: 'owner', backgroundColor: '#9fc6e7' },
     ];
@@ -242,6 +244,10 @@ class MockApi {
       if (this.google.status !== 'connected') return json(409, { error: this.google.status === 'revoked' ? 'revoked' : 'not_connected' });
       return json(200, { calendars: this.googleCalendars });
     }
+
+    // ── flashcards (./mock-flashcards.js, T-017) ─────────────────────────
+    const fc = this.flashcards.handle(method, path, body);
+    if (fc) return json(fc.status, fc.body);
 
     // ── data export (T-035): the seeded lists and the fake's habits ─────
     if (path === '/export' && method === 'GET') return json(200, this.exportBody());
