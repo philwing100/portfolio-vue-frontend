@@ -131,5 +131,26 @@ body {
   .view-switch .view-switch-button {
     padding: 0.45rem 0.6rem;
     font-size: 0.85rem;
+    min-height: 2.5rem; /* 40 px tap targets (T-026); fits the 52 px menu bar */
+  }
+
+  /* << date >> centred in one row, each control at least 40 px (T-026) */
+  .top-row {
+    justify-content: center;
+  }
+  .top-row .button-container {
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .top-row .bigButton {
+    box-sizing: border-box;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+  }
+  .top-row .date-picker .date-input {
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
   }
 }

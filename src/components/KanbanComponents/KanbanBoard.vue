@@ -18,6 +18,8 @@
         item-key="key"
         class="kanban-cards"
         ghost-class="kanban-ghost"
+        :delay="250"
+        :delay-on-touch-only="true"
         :data-status="column.key"
         @change="(event) => onDragChange(column.key, event)"
       >
@@ -264,10 +266,24 @@ export default {
 }
 
 @media (max-width: 768px) {
+  /* one column at a time: a sideways swipe snaps to the next column (the next one peeks in).
+     Touch drag starts after a short press (delay-on-touch-only) so a swipe still scrolls; the
+     arrow buttons move a card without dragging. (T-026) */
   .kanban {
     grid-template-columns: repeat(3, 80vw);
     scroll-snap-type: x mandatory;
+    scroll-padding: 0 0.75rem;
+    overscroll-behavior-x: contain;
   }
-  .kanban-column { scroll-snap-align: start; }
+  .kanban-column {
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  .kanban-card-meta { font-size: 0.75rem; }
+  .kanban .kanban-move {
+    min-width: 2.75rem;
+    min-height: 2.5rem;
+    font-size: 0.9rem;
+  }
 }
 </style>

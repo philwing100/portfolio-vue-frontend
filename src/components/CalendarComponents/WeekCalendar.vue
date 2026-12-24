@@ -1,5 +1,5 @@
 <template>
-  <div class="week-calendar" data-testid="week-calendar">
+  <div class="week-calendar" :class="{ compact }" data-testid="week-calendar">
     <div class="week-scroll">
       <!-- Day headers -->
       <div class="week-row week-header">
@@ -32,7 +32,8 @@
             :class="{ 'event-complete': item.complete, 'gcal-event': item.google }"
             :style="item.google ? googleBlockStyle(item.color) : { backgroundColor: item.color }"
             :title="item.title || item.text"
-            @click="item.google && $event.stopPropagation()"
+            @click="onUntimedClick(item, day.date, $event)"
+            @keydown.enter="onUntimedClick(item, day.date, $event)"
           ><span v-if="item.google" class="gcal-mark" aria-hidden="true">G</span>{{ item.text }}</component>
         </div>
       </div>
@@ -64,6 +65,7 @@
               :title="item.title || `${item.timeLabel} ${item.text}`"
               :data-start="item.start"
               @click="onTimedClick(item, day.date, $event)"
+              @keydown.enter="!item.google && onTimedClick(item, day.date, $event)"
             >
               <span v-if="item.google" class="gcal-mark" aria-hidden="true">G</span>
               <span class="event-time">{{ item.timeLabel }}</span>
@@ -73,6 +75,15 @@
         </div>
       </div>
     </div>
+
+    <!-- compact (phone): a tap on a task opens its details instead of jumping to the day -->
+    <EventSheet
+      v-if="sheet"
+      :item="sheet.item"
+      :date="sheet.date"
+      @close="sheet = null"
+      @open-day="openDayFromSheet"
+    />
   </div>
 </template>
 
@@ -80,19 +91,30 @@
 import { describeDate, getTodayDate } from '../../date.js';
 import { itemsByDate, layoutLanes } from './calendarItems.js';
 import { mergeDayItems, googleBlockStyle } from './googleCalendarItems.js';
+import EventSheet from './EventSheet.vue';
+
+// compact (phone) layout, T-026: taller hours, and every block at least 40 px tall so it can be
+// tapped (blocks that would then overlap get their own lanes).
+const COMPACT_HOUR_HEIGHT = 48;
+const COMPACT_MIN_BLOCK_PX = 40;
 
 export default {
   name: 'WeekCalendar',
+  components: { EventSheet },
   props: {
-    dates: { type: Array, required: true },          // 7 YYYY-MM-DD strings (Mon–Sun)
+    dates: { type: Array, required: true },          // the days shown: Mon–Sun, or a 3-day window on phones
     listsByDate: { type: Object, required: true },   // date -> lists
     googleItems: { type: Object, default: () => ({}) }, // date -> read-only Google items (T-009)
+    compact: { type: Boolean, default: false },      // phone layout (T-026)
   },
   emits: ['select-date'],
   data() {
-    return { hourHeight: 40, today: getTodayDate() };
+    return { today: getTodayDate(), sheet: null };
   },
   computed: {
+    hourHeight() {
+      return this.compact ? COMPACT_HOUR_HEIGHT : 40;
+    },
     columns() {
       const byDate = itemsByDate(this.listsByDate, this.dates);
       return this.dates.map((date) => {
@@ -100,7 +122,7 @@ export default {
         const items = mergeDayItems(byDate[date], this.googleItems[date]);
         return {
           date, weekday, day,
-          timed: layoutLanes(items),
+          timed: this.layout(items),
           untimed: items.filter((i) => i.start == null),
         };
       });
@@ -113,13 +135,30 @@ export default {
     googleBlockStyle,
     // Google items are links to the event in Google Calendar (new tab); tasks are plain blocks.
     itemAttrs(item) {
-      if (!item.google) return { 'data-testid': 'week-event' };
+      if (!item.google) return { 'data-testid': 'week-event', role: 'button', tabindex: '0' };
       const attrs = { 'data-testid': 'gcal-event', 'data-google': 'true', draggable: 'false' };
       if (item.htmlLink) Object.assign(attrs, { href: item.htmlLink, target: '_blank', rel: 'noopener noreferrer' });
       return attrs;
     },
+    // Lanes and block heights. `boxEnd` is where the block is drawn to; `end` stays the real end.
+    layout(items) {
+      if (!this.compact) return layoutLanes(items).map((i) => ({ ...i, boxEnd: i.end }));
+      const minMinutes = (COMPACT_MIN_BLOCK_PX / this.hourHeight) * 60;
+      const boxed = items.map((i) => (i.start == null ? i : { ...i, realEnd: i.end, end: Math.max(i.end, i.start + minMinutes) }));
+      return layoutLanes(boxed).map(({ realEnd, ...i }) => ({ ...i, boxEnd: i.end, end: realEnd }));
+    },
     onTimedClick(item, date, event) {
       if (item.google) { event.stopPropagation(); return; } // the link opens Google Calendar
+      if (this.compact) this.sheet = { item, date };
+      else this.$emit('select-date', date);
+    },
+    onUntimedClick(item, date, event) {
+      if (item.google) { event.stopPropagation(); return; }
+      if (this.compact) this.sheet = { item, date };
+      else this.$emit('select-date', date);
+    },
+    openDayFromSheet(date) {
+      this.sheet = null;
       this.$emit('select-date', date);
     },
     hourLabel(h) {
@@ -129,7 +168,7 @@ export default {
     },
     eventStyle(item) {
       const top = (item.start / 60) * this.hourHeight;
-      const height = Math.max(((item.end - item.start) / 60) * this.hourHeight, 18);
+      const height = Math.max(((item.boxEnd - item.start) / 60) * this.hourHeight, 18);
       const width = 100 / item.lanes;
       return {
         top: `${top}px`,
@@ -285,5 +324,37 @@ export default {
 .event-complete {
   opacity: 0.55;
   text-decoration: line-through;
+}
+
+/* Phone (T-026): a 3-day window that fits the screen, readable text, tappable blocks. The day
+   headers and the all-day row stay put while the hours scroll. */
+.week-calendar.compact {
+  overflow-x: hidden;
+  touch-action: pan-y; /* sideways swipes page the window (handled by the dashboard) */
+}
+.compact .week-scroll { min-width: 0; }
+.compact .time-gutter {
+  width: 2.75rem;
+  flex-basis: 2.75rem;
+  font-size: 0.75rem;
+}
+.compact .day-header { min-height: 2.75rem; }
+.compact .day-header .weekday { font-size: 0.8rem; }
+.compact .all-day {
+  max-height: 5.75rem;
+  overflow-y: auto;
+}
+.compact .week-event { font-size: 0.75rem; }
+.compact .week-event.untimed {
+  min-height: 2.5rem;
+  display: flex;
+  align-items: center;
+}
+.compact .week-event.untimed.gcal-event { display: flex; }
+.compact .gcal-mark {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  width: 1rem;
+  flex: 0 0 1rem;
 }
 </style>

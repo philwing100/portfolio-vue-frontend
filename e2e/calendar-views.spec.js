@@ -56,7 +56,8 @@ test.beforeEach(async ({ mockApi, login }) => {
   await login();
 });
 
-test('switching to week shows Mon–Sun with timed items at the right times, in list colours', async ({ page }) => {
+test('switching to week shows Mon–Sun with timed items at the right times, in list colours', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'phones show a 3-day window / dots instead (e2e/mobile-dashboard.spec.js)');
   await openDashboard(page, 'day');
   await page.getByTestId('view-week').click();
   await expect(page.getByTestId('view-week')).toHaveAttribute('aria-pressed', 'true');
@@ -84,7 +85,8 @@ test('switching to week shows Mon–Sun with timed items at the right times, in 
   expect(Math.round(box.height)).toBe(60);
 });
 
-test('month view lists each day\'s items with "+N more" when a day is full', async ({ page, mockApi }) => {
+test('month view lists each day\'s items with "+N more" when a day is full', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'phones show a 3-day window / dots instead (e2e/mobile-dashboard.spec.js)');
   await openDashboard(page, 'month');
   await expect(page.locator('.month-title')).toHaveText('December 2026');
   const cells = page.getByTestId('month-cell');
@@ -92,14 +94,14 @@ test('month view lists each day\'s items with "+N more" when a day is full', asy
   await expect(cells.first()).toHaveAttribute('data-date', '2026-11-30'); // Monday-start grid
 
   const wed = page.locator(`[data-testid="month-cell"][data-date="${WED}"]`);
-  const visible = test.info().project.name === 'mobile' ? 2 : 3;
-  await expect(wed.getByTestId('month-item')).toHaveCount(visible);
-  await expect(wed.getByTestId('month-more')).toHaveText(`+${4 - visible} more`);
+  await expect(wed.getByTestId('month-item')).toHaveCount(3);
+  await expect(wed.getByTestId('month-more')).toHaveText('+1 more');
   await expect(wed).not.toContainText('Secret');
   await expect(page.locator(`[data-testid="month-cell"][data-date="${SUN}"]`)).toContainText('Plan week');
 });
 
-test('prev/next move by the current view\'s period', async ({ page }) => {
+test('prev/next move by the current view\'s period', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'phones page the week by 3 days (e2e/mobile-dashboard.spec.js)');
   await openDashboard(page, 'week');
   await expect(page.locator('.week-header .day-header').first()).toHaveAttribute('data-date', MON);
   await page.locator('#nextDay').click();
@@ -116,7 +118,8 @@ test('prev/next move by the current view\'s period', async ({ page }) => {
   await expect(page.locator('.month-title')).toHaveText('November 2026');
 });
 
-test('clicking a day in week or month view opens it in the unchanged day view', async ({ page }) => {
+test('clicking a day in week or month view opens it in the unchanged day view', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'on phones a tap selects the day, "Open day" opens it (e2e/mobile-dashboard.spec.js)');
   await openDashboard(page, 'month');
   await page.locator(`[data-testid="month-cell"][data-date="${FRI}"]`).click();
   await expect(page.getByTestId('view-day')).toHaveAttribute('aria-pressed', 'true');
@@ -139,10 +142,13 @@ test('the chosen view is remembered across reloads', async ({ page }) => {
   await expect(page.getByTestId('month-calendar')).toBeVisible();
 });
 
-test('a month loads its days in parallel, not one request after another', async ({ page, mockApi }) => {
+test('a month loads its days in parallel, not one request after another', async ({ page, mockApi, isMobile }) => {
   mockApi.latencyMs = 250;
   await openDashboard(page, 'month');
-  await expect(page.locator(`[data-testid="month-cell"][data-date="${WED}"]`)).toContainText('Standup');
+  const wed = page.locator(`[data-testid="month-cell"][data-date="${WED}"]`);
+  // (phones show dots, not titles)
+  if (isMobile) await expect(wed).toHaveAttribute('aria-label', `${WED}: 4 items`);
+  else await expect(wed).toContainText('Standup');
   const getLists = mockApi.requests.filter((r) => r.path === '/lists' && r.body?.action === 'getList');
   expect(getLists.length).toBeGreaterThanOrEqual(42);
   expect(mockApi.maxInFlight).toBeGreaterThan(1);
@@ -158,12 +164,13 @@ test('week and month views work offline from the local cache when logged out', a
   await expect(weekEvents(page, WED)).toHaveCount(3);
 });
 
-test('usable on a phone: the week scrolls sideways, the month fits the screen', async ({ page, isMobile }) => {
+test('usable on a phone: the week shows 3 days without scrolling sideways, the month fits the screen', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'mobile only');
   await openDashboard(page, 'week');
+  await expect(page.locator('.week-header .day-header')).toHaveCount(3);
   const scroller = page.locator('.week-calendar');
   const { scrollWidth, clientWidth } = await scroller.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
-  expect(scrollWidth).toBeGreaterThan(clientWidth);
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 
   await page.getByTestId('view-month').click();
   const grid = await page.locator('.month-grid').boundingBox();

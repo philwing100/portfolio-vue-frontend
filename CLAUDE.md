@@ -201,6 +201,7 @@ The primary productivity page. A view switch (`Day` / `Week` / `Month` / `Board`
 - `WeekCalendar.vue` / `MonthCalendar.vue` (T-002) — Monday-start week grid (40 px/hour, all-day row) and 6-week month grid ("+N more"); clicking a day opens it. Fed by `calendarItems.js` (`itemsByDate`, `layoutLanes`). Range days load with at most 6 requests in parallel.
 - `KanbanComponents/KanbanBoard.vue` (T-003) — To do / In progress / Done columns for the day's items (drag or arrow buttons); writes `status`/`complete`.
 - Pomodoro shows only in the day view.
+- **Phones (≤ 768 px, T-026):** Week shows a 3-day window from the selected date (`<<` `>>` and a sideways swipe move it by 3 days; the whole week, plus any days of the window in the next week, is still loaded); tapping a block opens `EventSheet.vue` (details + "Open day"). Blocks are at least 40 px tall. Month shows coloured dots and a count per cell; a tap selects the day and lists its items below the grid ("Open day" opens it); a swipe changes the month. Board columns snap one at a time; cards move with the arrow buttons or a long-press drag (`delay-on-touch-only`). Spec: `e2e/mobile-dashboard.spec.js`.
 
 **Item editor (`ListElement.vue`):** start/end/estimate, a **Description** textarea, created/done/missed info, repeat, **Backlog** (T-012) and delete. Rows show ≡ when an item has a description and ↻N for missed attempts. On a past day a bar offers **Move to today** for its unfinished tasks (not recurring instances). The calendar `EventCard.vue` edits the description too.
 

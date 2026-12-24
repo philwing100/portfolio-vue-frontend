@@ -5,10 +5,10 @@
       <div class="button-container">
         <!-- <MultiplayerToggle v-model="isChecked" label="Multiplayer"/>-->
         <!--Need to put these in a v-if is bound to the emits of multiplayer toggle-->
-        <div class="bigButton" id="previousDay" @click="previousPeriod" :title="`Previous ${calendarView}`"
+        <div class="bigButton" id="previousDay" @click="previousPeriod" :title="`Previous ${periodLabel}`"
           :style="{ 'background-color': 'var(--primaryColor)' }">&lt;&lt;</div>
         <DateInput :style="{ margin: '0rem', color: 'white' }" @date-selected="handleDateChange" v-model="currentDate" />
-        <div class="bigButton" id="nextDay" @click="nextPeriod" :title="`Next ${calendarView}`" :style="{ 'background-color': 'var(--primaryColor)' }">
+        <div class="bigButton" id="nextDay" @click="nextPeriod" :title="`Next ${periodLabel}`" :style="{ 'background-color': 'var(--primaryColor)' }">
           >>
         </div>
       </div>
@@ -36,11 +36,13 @@
         <Pomodoro v-if="!isMobile && calendarView === 'day'" :currentTask="currentInProgressTask" />
 
         <!-- Week / month: read-only overview; clicking a day opens it in day view -->
+        <!-- (phones: a 3-day window from the selected date, T-026) -->
         <WeekCalendar
           v-if="calendarView === 'week'"
-          :dates="rangeDates"
+          :dates="isMobile ? weekWindowDates : rangeDates"
           :listsByDate="rangeLists"
           :googleItems="googleItems"
+          :compact="isMobile"
           @select-date="openDay"
         />
         <MonthCalendar
@@ -48,8 +50,8 @@
           :anchorDate="currentDate"
           :dates="rangeDates"
           :listsByDate="rangeLists"
-          :maxVisible="isMobile ? 2 : 3"
           :googleItems="googleItems"
+          :compact="isMobile"
           @select-date="openDay"
         />
 
@@ -111,6 +113,8 @@ const CALENDAR_VIEW_STORAGE_KEY = 'dashboard:calendarView';
 // (the kanban board moved to its own page, /board, in T-011; a stored 'board' falls back to 'day')
 const CALENDAR_VIEWS = ['day', 'week', 'month'];
 const RANGE_FETCH_CONCURRENCY = 6;
+const MOBILE_QUERY = '(max-width: 768px)';
+const MOBILE_WEEK_DAYS = 3; // phones show a 3-day window of the week view (T-026)
 
 /** Map over items with at most `limit` promises in flight. */
 async function mapLimit(items, limit, fn) {
@@ -143,7 +147,7 @@ export default {
     return {
       colors: colors,
       isChecked: false,
-      isMobile: false,
+      isMobile: window.matchMedia(MOBILE_QUERY).matches,
       activeMobileView: 'list', // 'list' or 'calendar' when on mobile
       touchStartX: 0,
       touchStartY: 0,
@@ -169,10 +173,26 @@ export default {
         dayActionError: this.dayActionError,
       };
     },
+
+    // The days loaded for week/month (and asked of Google). Phones load the whole week too, plus
+    // any days of a 3-day window that run into the next week.
     rangeDates() {
-      if (this.calendarView === 'week') return weekDates(this.currentDate);
+      if (this.calendarView === 'week') {
+        const week = weekDates(this.currentDate);
+        if (!this.isMobile) return week;
+        const extra = this.weekWindowDates.filter((d) => d > week[6]);
+        return [...week, ...extra];
+      }
       if (this.calendarView === 'month') return monthGridDates(this.currentDate);
       return [];
+    },
+
+    weekWindowDates() {
+      return Array.from({ length: MOBILE_WEEK_DAYS }, (_, i) => addDays(this.currentDate, i));
+    },
+    periodLabel() {
+      if (this.calendarView === 'week' && this.isMobile) return `${MOBILE_WEEK_DAYS} days`;
+      return this.calendarView;
     },
 
     currentInProgressTask() {
@@ -229,7 +249,7 @@ export default {
       this.shiftPeriod(1);
     },
     shiftPeriod(direction) {
-      if (this.calendarView === 'week') this.currentDate = addDays(this.currentDate, 7 * direction);
+      if (this.calendarView === 'week') this.currentDate = addDays(this.currentDate, (this.isMobile ? MOBILE_WEEK_DAYS : 7) * direction);
       else if (this.calendarView === 'month') this.currentDate = addMonths(this.currentDate, direction);
       else this.currentDate = addDays(this.currentDate, direction);
     },
@@ -291,7 +311,7 @@ export default {
       console.log(`Event clicked:`, event);
     },
     updateIsMobile() {
-      this.isMobile = window.innerWidth <= 768;
+      this.isMobile = window.matchMedia(MOBILE_QUERY).matches;
       // Ensure a valid default when switching into mobile view
       if (this.isMobile && !['list', 'calendar'].includes(this.activeMobileView)) {
         this.activeMobileView = 'list';
@@ -314,6 +334,12 @@ export default {
 
       // Ignore if swipe is too small or mostly vertical
       if (Math.abs(deltaX) < horizontalThreshold || Math.abs(deltaX) < Math.abs(deltaY)) {
+        return;
+      }
+
+      // Week / month: swipe left for the next window or month, right for the previous one (T-026)
+      if (this.calendarView === 'week' || this.calendarView === 'month') {
+        this.shiftPeriod(deltaX < 0 ? 1 : -1);
         return;
       }
 
