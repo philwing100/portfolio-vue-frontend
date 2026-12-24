@@ -68,7 +68,8 @@ Single-line text input with optional label and character counter.
 ```html
 <TextField v-model="text" label="Name" :maxLength="60" />
 ```
-- **Props:** `modelValue` (String), `label` (String), `maxLength` (Number|null)
+- **Props:** `modelValue` (String), `label` (String), `maxLength` (Number|null), `placeholder` (String),
+  `ariaLabel` (String: the input's accessible name when there is no `label`)
 - **Emits:** `update:modelValue`
 
 ---
@@ -258,6 +259,19 @@ Calendar date picker (YYYY-MM-DD).
 - **Props:** `modelValue` (String|null), `minTime`, `maxTime`
 - **Emits:** `update:modelValue`
 
+### `QuickAddTask.vue` (T-050, T-051)
+The day list's quick-add field (pinned to the bottom of the list's scroll area). Enter adds and keeps
+the field focused for the next task; empty text adds nothing (the button then focuses the field);
+Escape clears it. Times and durations in the text (`parseQuickAdd` in `src/quickAddParse.js`:
+"Gym 6pm 45m", "Standup 9:30-10", "Read for 1h") show as chips; "Keep as text" turns that off for the entry.
+```html
+<QuickAddTask ref="quickAdd" :shortcut="true" @add="({ text, startTime, endTime, minutes }) => …" />
+```
+- **Props:** `shortcut` (Boolean: show the `N` hint; the parent owns the key handler, see `ListElement.onQuickAddShortcut`)
+- **Emits:** `add` with `{ text, startTime, endTime, minutes }` (times in `h:mmam`, null when not given)
+- **Methods:** `focus()`
+- A polite live region announces `Added "<text>"`. 44 px / 16 px text on phones.
+
 ### `MinuteInput.vue`
 Duration input in minutes (1–1440).
 ```html
@@ -411,9 +425,12 @@ Communicates with `Pomodoro.vue` via `BroadcastChannel`.
 - **Emits:** `update:lists`
 
 ### `EventCard.vue`
-Popup editor for a single calendar event.
-- **Props:** `event`, `eventPosition`, `list`
+Popup editor for a single calendar event (also the quick-create card when an empty slot is clicked;
+the click time counts the calendar's scroll and snaps down to the quarter hour, T-052).
+- **Props:** `event`, `eventPosition`, `list`, `isNew` (a new task needs a title: Save/Enter show "Add a title")
 - **Emits:** `close`, `save`, `update-list-color`
+- Keys: Enter in the title saves, Ctrl/Cmd+Enter in the description saves, Escape closes (not while
+  the settings drawer is open). `min(360px, container − 1rem)` wide.
 
 ---
 

@@ -215,8 +215,8 @@ Edited via the Settings page with `vue-color` color pickers.
 The primary productivity page. A view switch (`Day` / `Week` / `Month` / `Board`, remembered in `dashboard:calendarView`; in the top bar on mobile) picks how the selected date/period is shown. `<<` / `>>` move by day, week or month.
 
 **Key components:**
-- `DailyCalendar.vue` — 24-hour timeline with draggable events, current-time indicator (red line), pixel-based time slot rendering
-- `ListElement.vue` — Task list with checkboxes, inline editing, drag-and-drop reordering
+- `DailyCalendar.vue` — 24-hour timeline with draggable events, current-time indicator (red line), pixel-based time slot rendering; clicking an empty slot opens `EventCard` to create a task (T-052: time snaps to the quarter hour, Enter saves, Escape cancels, a title is required)
+- `ListElement.vue` — Task list with checkboxes, inline editing, drag-and-drop reordering; new tasks come from its quick-add field (`QuickAddTask.vue`, T-050: Enter adds and keeps the field ready, `N` focuses it; T-051: "Gym 6pm 45m" sets time/duration via `src/quickAddParse.js`)
 - `Pomodoro.vue` — Work/break timer (50min work / 10min break default), circular SVG progress ring, supports PiP
 - `DateInput.vue` — Date picker to navigate between days
 - `WeekCalendar.vue` / `MonthCalendar.vue` (T-002) — Monday-start week grid (40 px/hour, all-day row) and 6-week month grid ("+N more"); clicking a day opens it. Fed by `calendarItems.js` (`itemsByDate`, `layoutLanes`). Range days load with at most 6 requests in parallel.
