@@ -1,5 +1,7 @@
 <template>
   <SideBar />
+  <!-- Ctrl/Cmd+K command menu: add a task to any day, go to a page (T-053) -->
+  <CommandMenu />
   <!-- App-wide toasts ("Task deleted · Undo"), outside the page so the mobile menu's inert doesn't cover them (T-034) -->
   <ToastHost />
 </template>
@@ -7,6 +9,7 @@
 <script>
 import SideBar from './components/SidebarComponents/SideBar.vue';
 import ToastHost from './components/GeneralComponents/ToastHost.vue';
+import CommandMenu from './components/GeneralComponents/CommandMenu.vue';
 import { createApp } from 'vue';
 import PiP from './components/LearnComponents/PiP.vue';
 
@@ -14,6 +17,7 @@ export default {
   components: {
     SideBar,
     ToastHost,
+    CommandMenu,
   },
   data() {
     return {

@@ -122,6 +122,18 @@ const RANGE_FETCH_CONCURRENCY = 6;
 const MOBILE_QUERY = '(max-width: 768px)';
 const MOBILE_WEEK_DAYS = 3; // phones show a 3-day window of the week view (T-026)
 
+/**
+ * T-053: `/?date=YYYY-MM-DD|today` and `/?view=day|week|month` open the dashboard on that day / in
+ * that view (the command menu and its "View" toast use them). The query is removed once applied.
+ */
+function routeRequest(query = {}) {
+  const view = CALENDAR_VIEWS.includes(query.view) ? query.view : null;
+  let date = null;
+  if (query.date === 'today') date = getTodayDate();
+  else if (/^\d{4}-\d{2}-\d{2}$/.test(query.date || '')) date = query.date;
+  return { view, date };
+}
+
 /** Map over items with at most `limit` promises in flight. */
 async function mapLimit(items, limit, fn) {
   const results = new Array(items.length);
@@ -152,16 +164,20 @@ export default {
     DaySyncNotice,
   },
   data() {
+    const request = routeRequest(this.$route && this.$route.query);
+    if (request.view) localStorage.setItem(CALENDAR_VIEW_STORAGE_KEY, request.view);
     return {
+      // T-053: a ?date= request replaces the mixin's default (today) before the first load
+      ...(request.date ? { currentDate: request.date } : {}),
       colors: colors,
       isChecked: false,
       isMobile: window.matchMedia(MOBILE_QUERY).matches,
       activeMobileView: 'list', // 'list' or 'calendar' when on mobile
       touchStartX: 0,
       touchStartY: 0,
-      calendarView: CALENDAR_VIEWS.includes(localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY))
+      calendarView: request.view || (CALENDAR_VIEWS.includes(localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY))
         ? localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY)
-        : 'day',
+        : 'day'),
       calendarViews: [
         { key: 'day', label: 'Day' },
         { key: 'week', label: 'Week' },
@@ -230,6 +246,14 @@ export default {
     },
   },
   watch: {
+    // T-053: already on the dashboard when the command menu asks for a day or a view
+    '$route.query'(query) {
+      if (this.$route.name !== 'dashboard') return;
+      const request = routeRequest(query);
+      if (request.view) this.setCalendarView(request.view);
+      if (request.date) this.currentDate = request.date;
+      this.clearRouteRequest();
+    },
     rangeDates(newDates, oldDates) {
       if (newDates.join() !== (oldDates || []).join()) this.loadRange();
     },
@@ -260,6 +284,11 @@ export default {
       if (this.calendarView === 'week') this.currentDate = addDays(this.currentDate, (this.isMobile ? MOBILE_WEEK_DAYS : 7) * direction);
       else if (this.calendarView === 'month') this.currentDate = addMonths(this.currentDate, direction);
       else this.currentDate = addDays(this.currentDate, direction);
+    },
+    clearRouteRequest() {
+      const { date, view, ...rest } = this.$route.query;
+      if (date === undefined && view === undefined) return;
+      this.$router.replace({ query: rest, hash: this.$route.hash });
     },
     setCalendarView(view) {
       if (!CALENDAR_VIEWS.includes(view)) return;
@@ -369,6 +398,7 @@ export default {
     // (the mixin's mounted hook already started loading currentDate)
     this.updateIsMobile();
     window.addEventListener('resize', this.updateIsMobile);
+    this.clearRouteRequest(); // T-053: data() already applied ?date= / ?view=
     if (this.calendarView !== 'day') this.loadRange();
     // T-010: push saved days to Google Calendar, pull edits made there (no-op unless enabled)
     this.exportSync = createExportSync({

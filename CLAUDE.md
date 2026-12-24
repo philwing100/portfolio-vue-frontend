@@ -475,6 +475,9 @@ Uses `DocumentPictureInPicture` browser API to float the timer in its own window
 **Sidebar (T-005):**  
 `src/components/SidebarComponents/SideBar.vue` — Desktop: hamburger toggle, 52 px icon rail when collapsed, 160–400 px when open with a drag/keyboard resizer (double-click resets to 180), saved in `sidebar:desktop`. Mobile: 52 px top bar with a menu button; the menu overlays the page, starts closed and closes on navigation, backdrop tap or Escape. While it is open the page (the router-view root) is `inert` and gets `.scroll-locked`, so it can't be focused, tapped or scrolled (T-025). Sets the CSS variable `--app-topbar-height` (52px on mobile, else 0). How pages scroll: see Layout. Theme variables come from `src/views/cssViews/globals.css` (imported in `main.js`).
 
+**Command menu (T-053):**  
+`GeneralComponents/CommandMenu.vue` (mounted in `App.vue`): Ctrl/Cmd+K on any page, or the search button at the right of the phone's top bar. Type a task ("Dentist tomorrow 3pm", `src/commandParse.js` + `parseQuickAdd`) and press Enter to add it to that day (`addTaskToDay` in `src/commandMenu.js`: the open Dashboard/Board day's own lists via `src/openDayPages.js`, else `appendItemToDay`), or go to a page, a dashboard view (`/?view=day|week|month`, `/?date=YYYY-MM-DD|today`, applied by `Dashboard.vue` and then removed from the URL) or a new recurring rule (`/settings?new=recurring`). See `UI.md`. Spec: `e2e/command-menu.spec.js`.
+
 **`src/anki.js`:**
 - `RATINGS` — `[{ value, label, color }]` for Again/Hard/Good/Easy
 - `initAnki()` — default SM-2 state for a new card

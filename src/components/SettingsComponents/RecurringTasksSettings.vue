@@ -159,6 +159,15 @@ export default {
       return [...titles];
     },
   },
+  watch: {
+    // T-053: the command menu's "New recurring task" opens /settings?new=recurring
+    '$route.query.new': {
+      immediate: true,
+      handler(value) {
+        if (value === 'recurring') this.startNewFromRoute();
+      },
+    },
+  },
   async created() {
     await this.refresh();
   },
@@ -181,6 +190,18 @@ export default {
     },
     describeStats(stats) {
       return describeStats(stats);
+    },
+    startNewFromRoute() {
+      if (!this.form) this.startNew();
+      const query = { ...this.$route.query };
+      delete query.new;
+      this.$router.replace({ query, hash: this.$route.hash });
+      this.$nextTick(() => {
+        const field = this.$el && this.$el.querySelector && this.$el.querySelector('[data-testid="rt-text"]');
+        if (!field) return;
+        field.scrollIntoView({ block: 'center' });
+        field.focus({ preventScroll: true });
+      });
     },
     startNew() {
       const today = getTodayDate();
