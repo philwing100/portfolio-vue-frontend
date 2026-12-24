@@ -477,6 +477,61 @@ export default {
   margin-top: 0.5rem;
 }
 
+/* ---- Desktop/tablet (two halves): the squares shrink to fit the width (T-040) ----
+   At 1366 px with the sidebar open the halves (~1530 px at full size) were wider than the page and
+   weeks 1-3, the row labels and weeks 46-52 were cut off. --cell is the square's size: full size
+   (1.2rem) when there's room, else what fits. The calendar's fixed parts (age label, row labels,
+   gaps, borders, padding) are ~290 px; every cell takes 1.25 * --cell + 2 px (border), 52 a row. */
+.life-calendar-root {
+  container-type: inline-size;
+}
+
+.singleColumn {
+  --cell: clamp(0.5rem, calc((100cqi - 20rem) / 65), 1.2rem);
+  max-width: 100%;
+  overflow-x: auto; /* only when even the smallest squares don't fit (very wide sidebar) */
+  overflow-y: hidden;
+}
+
+.singleColumn .calendar-columns {
+  max-width: none;
+  width: max-content;
+  margin: 0 auto;
+}
+
+.singleColumn .calendar-cell,
+.singleColumn .header-row-cell {
+  width: var(--cell);
+  height: var(--cell);
+  min-width: 0;
+  min-height: 0;
+  margin-right: calc(var(--cell) / 4);
+}
+
+.singleColumn .header-row-cell {
+  font-size: min(0.85rem, calc(var(--cell) * 0.7));
+}
+
+.singleColumn .calendar-row {
+  margin-bottom: calc(var(--cell) / 3);
+}
+
+.singleColumn .calendar-row-label {
+  height: var(--cell);
+  min-height: 0;
+}
+
+/* Stacked halves (below 900 px): one half's width, ~105 px + 26 cells */
+@media (max-width: 56.25rem) {
+  .singleColumn {
+    --cell: clamp(0.5rem, calc((100cqi - 8rem) / 32.5), 1.2rem);
+  }
+
+  .singleColumn .calendar-columns {
+    width: auto;
+  }
+}
+
 /* The square last clicked/tapped; its dates are shown in .calendar-selection */
 .calendar-cell.selected {
   /* a dark ring inside a light one, visible on filled and empty squares */
