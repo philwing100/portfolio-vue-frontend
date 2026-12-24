@@ -1,10 +1,11 @@
-// The mobile top bar (T-005) must not push fixed-height pages past the bottom of the screen.
+// The mobile top bar (T-005) must not push fixed-height pages, or a page's scroll container
+// (.app-content, T-040), past the bottom of the screen. Every route: e2e/page-scroll.spec.js.
 const { test, expect } = require('./support/fixtures');
 
 const pages = [
   { path: '/', selector: '.page-container', auth: true },
   { path: '/About-me', selector: '.app-content', auth: false },
-  { path: '/Stats', selector: '.stats-container', auth: false }, // scrolls itself (T-027)
+  { path: '/Stats', selector: '.app-content', auth: false }, // the page's scroll container
 ];
 
 for (const p of pages) {

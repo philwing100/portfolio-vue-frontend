@@ -759,11 +759,10 @@ export default {
 </script>
 
 <style scoped>
+/* The page root scrolls (.app-content, T-040); it is the screen's height already. */
 .study-page {
-  min-height: 100vh;
   background-color: var(--primaryColor);
   color: var(--accentColor);
-  overflow: auto;
 }
 
 /* ── Top row ── */
