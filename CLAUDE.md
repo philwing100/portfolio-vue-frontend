@@ -262,8 +262,16 @@ Two views (switch top right, remembered in `board:view`):
   (order and drag indexes untouched). Filtering never writes data; ◀ ▶ and drag still work on filtered cards.
   Phones: one row (search button that opens the field, the List menu, chips scrolling sideways). The page is a flex
   column so the bar's height comes out of the board. Spec: `e2e/board-filters.spec.js`.
-- Board cards are keyed by `itemId`, show the description (3 lines) and missed attempts (↻N), and have a
-  **Backlog** button (T-012, `moveItemToBacklog` in the `dayLists` mixin).
+- Board cards are keyed by `itemId`, show the description (3 lines) and missed attempts (↻N), the ◀ ▶ move
+  buttons and a "⋯" `ContextMenu` (T-057, label "Actions for '<task>'"): **Edit** (opens the sheet), **Move to
+  backlog** (T-012, `moveItemToBacklog` in the `dayLists` mixin), **Move to today** (on another day, not for
+  recurring instances: `moveDayItem`, today loaded and saved first) and **Delete**.
+- **Deleting (T-057):** the card menu's Delete, or **Delete** in the task sheet (edit mode), removes a day task
+  at once (`deleteDayTask` → `removeDayItems`, saved by the mixin) and toasts "Task deleted" with **Undo**
+  (`restoreDayTask`: the same object back in the same list at the same index; a lone blank row is replaced; a
+  list that went meanwhile comes back). The Undo goes when the day changes or the page is left (T-034 rule).
+  A deleted recurring instance stays deleted (its rule's ledger already lists the day). Focus moves to the
+  next card. Backlog tasks still ask first (`ConfirmDialog`), also from the sheet. Spec: `e2e/board-delete.spec.js`.
 - **Adding tasks (T-055):** a **+ Add task** button at the foot of every column (`KanbanBoard` `addEnabled`,
   emits `add(status)`) and, on phones, a round floating **+** (`board-fab`, both views; it moves up while
   toasts are shown so it never covers Undo). Both open `KanbanComponents/TaskSheet.vue` (bottom sheet on

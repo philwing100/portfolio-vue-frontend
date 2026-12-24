@@ -47,7 +47,11 @@
             :addEnabled="true"
             :highlightId="highlightId"
             :filter="cardFilter"
+            :todayEnabled="true"
+            :deletable="true"
             @move-to-backlog="moveCardToBacklog"
+            @move-to-today="moveCardToToday"
+            @delete="deleteDayTask"
             @add="(status) => openAddSheet({ status })"
             :openable="true"
             @open="openDaySheet"
@@ -89,6 +93,7 @@
       :lists="boardListTitles"
       :save="sheet.task ? saveEdit : addTask"
       @close="sheet.open = false"
+      @delete="deleteFromSheet"
     />
 
     <ConfirmDialog
@@ -218,8 +223,114 @@ export default {
     async moveCardToBacklog(itemId) {
       this.error = '';
       this.notice = '';
+      const focus = this.focusAfterRemoving(itemId);
       const moved = await this.moveItemToBacklog(itemId);
-      if (moved) this.notice = `Moved '${moved.textString}' to the backlog.`;
+      if (moved) {
+        this.notice = `Moved '${moved.textString}' to the backlog.`;
+        focus();
+      }
+    },
+    /** T-057 card menu: put a task of another day on today (loaded first; nothing changes if that fails). */
+    async moveCardToToday(itemId) {
+      const today = getTodayDate();
+      if (this.dayActionBusy || this.currentDate === today) return;
+      this.error = '';
+      this.notice = '';
+      this.dayActionError = '';
+      this.dayActionBusy = true;
+      try {
+        await this.dayLoad;
+        const found = this.findDayItem(itemId);
+        if (!found) return;
+        const focus = this.focusAfterRemoving(itemId);
+        await this.moveDayItem(found.item, this.dailyLists[found.listIndex] || {}, today);
+        focus();
+      } catch (e) {
+        this.dayActionError = (e && e.userMessage) || "Couldn't move the task to today. It's still on this day.";
+      } finally {
+        this.dayActionBusy = false;
+      }
+    },
+    /**
+     * T-057: delete a task of the board's day at once (saved by the dayLists watcher, like the list's
+     * delete, T-034) and offer "Task deleted · Undo". A recurring instance stays deleted: its rule's
+     * ledger already lists this day, so it isn't created again.
+     */
+    deleteDayTask(itemId) {
+      const found = this.findDayItem(itemId);
+      if (!found) return;
+      this.error = '';
+      this.notice = '';
+      const list = this.dailyLists[found.listIndex] || {};
+      const snapshot = JSON.parse(JSON.stringify(found.item));
+      const place = { listIndex: found.listIndex, listTitle: list.title, listColor: list.color, index: found.itemIndex };
+      const date = this.currentDate;
+      const focus = this.focusAfterRemoving(itemId);
+      this.removeDayItems([itemId]);
+      if (this.highlightId === itemId) this.highlightId = null;
+      focus();
+      // dropped when the day changes or the page is left (the currentDate watcher, beforeUnmount)
+      this.showAddedToast({
+        message: 'Task deleted',
+        date,
+        boardDay: true,
+        undo: () => this.restoreDayTask(snapshot, place, date),
+      });
+    },
+    /** Undo of a delete: the same item back in its list at its old place (a lone blank row goes). */
+    restoreDayTask(item, place, date) {
+      if (date !== this.currentDate || this.findDayItem(item.itemId)) return;
+      const lists = (this.dailyLists || []).map((l) => ({ ...l, items: [...((l && l.items) || [])] }));
+      let li = place.listIndex;
+      if (!lists[li] || lists[li].title !== place.listTitle) li = lists.findIndex((l) => l.title === place.listTitle);
+      if (li === -1) {
+        // the list went meanwhile: it comes back with the task
+        this.dailyLists = addItemToLists(this.dailyLists, item, { title: place.listTitle, color: place.listColor });
+        return;
+      }
+      const items = lists[li].items;
+      // like ListElement / addItemToLists: the blank placeholder row of an otherwise empty list is replaced
+      if (items.length && items.every((i) => !i || (!String(i.textString || '').trim() && !i.complete))) items.splice(0);
+      items.splice(Math.max(0, Math.min(place.index, items.length)), 0, item);
+      this.dailyLists = lists; // saved by the dayLists watcher
+    },
+    /** The task sheet's Delete: a day task goes at once (with Undo); a backlog task still asks first. */
+    deleteFromSheet(task) {
+      if (!task) return;
+      this.sheet.open = false;
+      if (task.kind === 'backlog') {
+        const item = this.backlog.items.find((i) => i.id === task.id);
+        if (item) this.pendingDelete = item;
+        return;
+      }
+      this.deleteDayTask(task.id);
+    },
+    /**
+     * Before a card leaves the board: returns a function that, once it is gone, moves focus to the
+     * card below it (or above, or the column's "+ Add task") if focus was on that card or lost.
+     */
+    focusAfterRemoving(itemId) {
+      const el = this.$el.querySelector(`[data-testid="kanban-card"][data-key="${CSS.escape(itemId)}"]`);
+      if (!el) return () => {};
+      const sibling = (dir) => {
+        let n = el[dir];
+        while (n && !(n.matches && n.matches('[data-testid="kanban-card"]'))) n = n[dir];
+        return n;
+      };
+      const next = sibling('nextElementSibling') || sibling('previousElementSibling');
+      const nextKey = next ? next.getAttribute('data-key') : null;
+      const column = el.closest('.kanban-column');
+      const status = column ? column.getAttribute('data-status') : null;
+      return () => {
+        // after the sheet / menu has put focus back (GenericModal returns it on the next tick)
+        setTimeout(() => {
+          const active = document.activeElement;
+          if (active && active !== document.body && document.contains(active)) return;
+          const target = (nextKey && this.$el.querySelector(`[data-testid="kanban-card"][data-key="${CSS.escape(nextKey)}"]`))
+            || (status && this.$el.querySelector(`[data-testid="kanban-add-${status}"]`));
+          if (target) target.focus();
+        }, 50);
+      };
     },
     updateDescription(item, text) {
       this.commitBacklog(this.backlog.items.map((i) => {
@@ -317,17 +428,7 @@ export default {
       const list = this.dailyLists[found.listIndex] || {};
 
       if (t.date && t.date !== this.currentDate) {
-        // another day: add it there first (loaded, never overwritten); only then take it off this day
-        const moved = { ...leaveDay(next, this.currentDate, getTodayDate()), scheduledDate: t.date };
-        delete moved.boardRank; // its place on this day's board means nothing on the other day (T-058)
-        try {
-          await appendItemsToDay(t.date, [{ item: moved, into: { title: list.title, color: list.color } }], this.isAuthenticated);
-        } catch (e) {
-          console.warn('Failed to move a task to another day:', e);
-          throw this.sheetError(`Couldn't move '${t.text}' to ${this.dayLabel(t.date)} (the day couldn't be loaded or saved). Nothing was changed.`);
-        }
-        this.removeDayItems([t.id]);
-        this.notice = `Moved '${t.text}' to ${this.dayLabel(t.date)}.`;
+        await this.moveDayItem(next, list, t.date);
         return;
       }
       let lists = this.dailyLists.map((l, li) => (li !== found.listIndex ? l : {
@@ -338,6 +439,23 @@ export default {
         lists = addItemToLists(lists, next, { title: t.listTitle });
       }
       this.dailyLists = lists; // saved by the dayLists watcher
+    },
+    /**
+     * Put a task of the board's day (`item`, in `list`) on another `date`: added there first (loaded,
+     * never overwritten), only then taken off this day. Throws (with `userMessage`) if that day
+     * can't be loaded or saved; nothing changes then.
+     */
+    async moveDayItem(item, list, date) {
+      const moved = { ...leaveDay(item, this.currentDate, getTodayDate()), scheduledDate: date };
+      delete moved.boardRank; // its place on this day's board means nothing on the other day (T-058)
+      try {
+        await appendItemsToDay(date, [{ item: moved, into: { title: list.title, color: list.color } }], this.isAuthenticated);
+      } catch (e) {
+        console.warn('Failed to move a task to another day:', e);
+        throw this.sheetError(`Couldn't move '${item.textString}' to ${this.dayLabel(date)} (the day couldn't be loaded or saved). Nothing was changed.`);
+      }
+      this.removeDayItems([item.itemId]);
+      this.notice = `Moved '${item.textString}' to ${this.dayLabel(date)}.`;
     },
     async saveBacklogEdit(t) {
       const item = this.backlog.items.find((i) => i.id === t.id);
@@ -420,6 +538,7 @@ export default {
       }
       return result;
     },
+    /** A toast with Undo for an add (T-055) or a delete (T-057); `boardDay` ones go when the day changes. */
     showAddedToast(result) {
       const id = showToast({
         message: result.message,
