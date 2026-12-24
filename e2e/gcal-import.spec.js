@@ -119,10 +119,26 @@ test.describe('connected', () => {
     await expect(page.getByTestId('view-week')).toHaveAttribute('aria-pressed', 'true'); // didn't open the day
   });
 
-  test('month view: Google items with a hollow dot, counted in "+N more", open in Google', async ({ page }) => {
+  test('month view: Google items with a hollow dot, counted in "+N more", open in Google', async ({ page, isMobile }) => {
     await openDashboard(page, 'month');
-    const visible = test.info().project.name === 'mobile' ? 2 : 3;
     const wed = page.locator(`[data-testid="month-cell"][data-date="${WED}"]`);
+    if (isMobile) {
+      // phones (T-026): dots in the cell, the selected day's items (Google ones as links) below
+      await expect(wed.getByTestId('month-dot')).toHaveCount(3);
+      await expect(wed.getByTestId('month-more')).toHaveText('+2');
+      await expect(wed.locator('.gcal-dot').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      const agenda = page.getByTestId('month-agenda');
+      await expect(agenda.getByTestId('month-agenda-item').first()).toContainText('Birthday');
+      await page.locator(`[data-testid="month-cell"][data-date="${FRI}"]`).tap();
+      await expect(agenda).toContainText('Conference');
+      await page.locator(`[data-testid="month-cell"][data-date="${WED}"]`).tap();
+      const [popup] = await Promise.all([page.waitForEvent('popup'), agenda.locator('[data-google="true"]').first().tap()]);
+      await expect(popup).toHaveURL(/eid=bday/);
+      await popup.close();
+      await expect(page.getByTestId('month-calendar')).toBeVisible();
+      return;
+    }
+    const visible = 3;
     // Birthday (all day) first, then Dentist / Standup at 9:00am, Overlap, Late call
     await expect(wed.getByTestId('month-item')).toHaveCount(visible);
     await expect(wed.getByTestId('month-item').first()).toContainText('Birthday');
@@ -188,7 +204,8 @@ test.describe('connected', () => {
     expect((await gcalKeys(page)).sort()).toEqual([MON, '2026-12-08', WED, THU, FRI, SAT, SUN].map((d) => `gcal-events:${d}`).sort());
   });
 
-  test('refreshes on open, range change, every 10 minutes and when the tab comes back after 5 minutes', async ({ page, gcal }) => {
+  test('refreshes on open, range change, every 10 minutes and when the tab comes back after 5 minutes', async ({ page, gcal, isMobile }) => {
+    test.skip(isMobile, 'week-to-week paging checked on desktop; phones page by 3 days (e2e/mobile-dashboard.spec.js)');
     await openDashboard(page, 'week');
     await expect.poll(() => gcal.eventCalls.length).toBe(1);
 
