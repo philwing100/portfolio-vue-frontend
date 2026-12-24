@@ -45,8 +45,9 @@ and the fake's habits (T-036 `mockApi.setStreaks`) by default (`mockApi.exportBo
 `page.waitForEvent('download')` + `download.path()`.
 
 Pomodoro (T-038): `e2e/pomodoro.spec.js`, desktop only (the dashboard hides the timer on phones). It uses
-`page.clock.install` + `runFor`; after install the page clock also moves in real time, so readings after a
-reload are checked to within a few seconds (`expectAbout`).
+`page.clock.install` + `pauseAt` + `runFor`, so time moves only when the test says (an unpaused installed clock
+also follows real time, which drifted by seconds on a busy machine); readings after a reload are checked to
+within a few seconds (`expectAbout`).
 
 Settings theme colours (T-038): `e2e/settings-theme.spec.js`. The colour pickers are `vue-color` ChromePickers;
 set a colour through their R/G/B fields (`setRgb`) and compare colours resolved by the browser (`resolve`), since

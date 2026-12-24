@@ -11,6 +11,9 @@ test.skip(({ isMobile }) => isMobile, 'the Pomodoro is hidden on phones');
 
 test.beforeEach(async ({ page, mockApi }) => {
   await page.clock.install({ time: START });
+  // Paused: time moves only with runFor, never with the real clock (a busy machine made the
+  // readings drift by seconds).
+  await page.clock.pauseAt(START.getTime() + 1000);
   await page.addInitScript(() => {
     // the day view, whatever an earlier test left (each test has a fresh context anyway)
     if (!sessionStorage.getItem('__e2e_view_set')) {
@@ -27,8 +30,8 @@ const timer = (page) => pomodoro(page).locator('.ring-center .time');
 const mode = (page) => pomodoro(page).locator('.ring-center .modeSmall');
 const startPause = (page) => pomodoro(page).locator('.controls button').first();
 const seconds = (text) => { const [m, s] = text.split(':').map(Number); return m * 60 + s; };
-// After install the page clock also moves in real time, and a reload takes real seconds, so
-// readings taken after a reload are checked to within a few seconds below the expected value.
+// The clock is paused, but a reload re-installs it in the page: readings after a reload are
+// checked to within a few seconds below the expected value.
 const expectAbout = (page, mmss, slack = 20) => expect.poll(async () => {
   const left = seconds(await timer(page).innerText());
   return left <= seconds(mmss) && left >= seconds(mmss) - slack;
@@ -101,7 +104,7 @@ test('a reload mid-period restores the remaining time from pomodoro_state', asyn
   await expect.poll(async () => (await storedState(page))?.isRunning).toBe(true);
   const saved = await storedState(page);
   expect(saved).toMatchObject({ mode: 'work', workDuration: 50 * 60, breakDuration: 10 * 60, pausedAt: null });
-  // the clock keeps ticking in real time after install, so the start is "about" START
+  // started one second after START (pauseAt)
   expect(saved.startTimestamp - START.getTime()).toBeGreaterThanOrEqual(0);
   expect(saved.startTimestamp - START.getTime()).toBeLessThan(MIN);
 
