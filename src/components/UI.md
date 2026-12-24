@@ -131,6 +131,8 @@ filled) and a 40 px ghost close button (`aria-label="Close"`, `data-testid="moda
   reacts to Escape, and the event stops there (toasts and the sidebar don't also react).
   Escape closes even if a widget inside called `preventDefault` (the `vue-color` pickers do on every key);
   a widget that needs Escape for itself must `stopPropagation`.
+  Header and footer stay in place and only the body scrolls, so a tall form keeps its buttons in view
+  (T-030).
 - The keyboard/focus part is `src/dialog.js` (`createDialog({ onEscape })` → `open(el)`, `onKeydown`,
   `close()`); the calendar `Drawer.vue` uses it directly for its side sheet. Build any new overlay on
   `GenericModal` or `createDialog`.
@@ -150,17 +152,22 @@ Collapsible section with animated arrow toggle.
 ---
 
 ### `BooleanSlider.vue`
-Toggle switch that shows Yes / No.
+On/off switch: a `<button role="switch">` with `aria-checked` (Space / Enter, or Left / Right). 44 px tall
+on phones. Used by HabitModal ("Every day").
 ```html
 <BooleanSlider v-model="isOn" label="Enable" />
+<BooleanSlider v-model="isOn" label="" aria-label="Every day" />
 ```
-- **Props:** `modelValue` (Boolean, default false), `label` (String)
+- **Props:** `modelValue` (Boolean, default false), `label` (String, shown when not empty),
+  `ariaLabel` (String: the accessible name when there is no visible label)
 - **Emits:** `update:modelValue`
 
 ---
 
 ### `DaysOfTheWeek.vue`
-Bitmask day-of-week selector (Mon–Sun = bits 0–6).
+Bitmask day-of-week selector (Mon–Sun = bits 0–6). Each day is a `<button>` with the full day name as
+its accessible name and `aria-pressed`; `disabled` disables all seven. 44 px circles on phones; an
+unselected day is an outline, a selected one filled.
 ```html
 <DaysOfTheWeek v-model="daysBitmask" :disabled="false" />
 ```

@@ -11,7 +11,7 @@
             <TextField v-model="editableHabit.notes" label="Notes" />
             <label class="section-label">Complete every day or only some days?</label>
             <div class="side-by-side">
-                <BooleanSlider v-model="editableHabit.daily" label="" />
+                <BooleanSlider v-model="editableHabit.daily" label="" aria-label="Every day" />
                 <div :class="{ 'disabled-days': editableHabit.daily }">
                     <DaysOfTheWeek v-model="editableHabit.days" :disabled="editableHabit.daily" />
                 </div>
@@ -209,5 +209,16 @@ export default {
 
 .habit-delete-question {
     font-size: var(--font-size-sm);
+}
+
+@media (max-width: 768px) {
+    .side-by-side {
+        flex-wrap: wrap;
+        padding: var(--space-2) 0;
+    }
+    .section-label {
+        margin-top: var(--space-4);
+        margin-bottom: var(--space-2);
+    }
 }
 </style>

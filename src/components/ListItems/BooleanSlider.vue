@@ -1,14 +1,22 @@
 <template>
-  <div
-    class="slider-container"
-    tabindex="0"
-    @keydown.left.prevent="moveSlider(false)"
-    @keydown.right.prevent="moveSlider(true)"
-  >
-    <label class="slider-label">{{ label }}</label>
-    <div class="slider" @click="toggleSlider" :aria-checked="isChecked" role="switch">
-      <div class="slider-tab" :class="{ 'slider-checked': isChecked }">{{ isChecked ? '' : '' }}</div>
-    </div>
+  <div class="slider-container">
+    <span v-if="label" class="slider-label">{{ label }}</span>
+    <!-- T-030: a real button (focus, Space / Enter) styled by .slider-track / .slider-thumb; the old
+         template used classes with no styles, so the switch had no size and couldn't be seen -->
+    <button
+      type="button"
+      role="switch"
+      class="slider-track"
+      :class="{ active: isChecked }"
+      :aria-checked="String(isChecked)"
+      :aria-label="ariaLabel || label || undefined"
+      data-testid="boolean-slider"
+      @click="toggleSlider"
+      @keydown.left.prevent="moveSlider(false)"
+      @keydown.right.prevent="moveSlider(true)"
+    >
+      <span class="slider-thumb" :class="{ active: isChecked }"></span>
+    </button>
   </div>
 </template>
 
@@ -23,6 +31,11 @@ export default {
     modelValue: {
       type: Boolean,
       default: false,
+    },
+    /** Accessible name when there is no visible label. */
+    ariaLabel: {
+      type: String,
+      default: '',
     },
   },
   data() {
@@ -81,6 +94,14 @@ export default {
   border-radius: 0.75rem;
   cursor: pointer;
   transition: background-color 0.3s;
+  border: none;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.slider-track:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .slider-track.active {
@@ -93,7 +114,7 @@ export default {
   left: 0.125rem;
   width: 1.25rem;
   height: 1.25rem;
-  background-color: var(--primary);
+  background-color: var(--accentColor); /* was var(--primary), which isn't defined */
   border-radius: 50%;
   transition: transform 0.3s;
   box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.2);
@@ -101,5 +122,16 @@ export default {
 
 .slider-thumb.active {
   transform: translateX(1.625rem);
+  background-color: var(--primaryColor);
+}
+
+.slider-track {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 768px) {
+  .slider-track { width: 4.5rem; height: var(--tap-target-min); border-radius: calc(var(--tap-target-min) / 2); }
+  .slider-thumb { top: 0.25rem; left: 0.25rem; width: calc(var(--tap-target-min) - 0.5rem); height: calc(var(--tap-target-min) - 0.5rem); }
+  .slider-thumb.active { transform: translateX(calc(4.5rem - var(--tap-target-min))); }
 }
 </style>

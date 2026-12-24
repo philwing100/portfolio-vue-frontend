@@ -117,8 +117,12 @@ export default {
   box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.15);
   max-width: 90%;
   max-height: 90%;
-  overflow: auto;
-  position: relative
+  position: relative;
+  /* T-030: header and footer stay put and the body scrolls, so a tall form (habit modal on a phone,
+     or with the keyboard open) keeps Save / Cancel in view */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .modal-header {
@@ -129,6 +133,7 @@ export default {
   border-bottom: 0.0625rem solid var(--secondaryColor);
   background-color: var(--secondaryColor);
   border-radius: 0.5rem 0.5rem 0 0;
+  flex-shrink: 0;
 }
 
 .modal-title {
@@ -157,6 +162,9 @@ export default {
   padding: 1.5rem;
   color: var(--accentColor);
   line-height: 1.6;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
 }
 
 .modal-footer {
@@ -167,6 +175,7 @@ export default {
   border-top: 0.0625rem solid var(--secondaryColor);
   background-color: var(--secondaryColor);
   border-radius: 0 0 0.5rem 0.5rem;
+  flex-shrink: 0;
 }
 
 .fade-enter-active,

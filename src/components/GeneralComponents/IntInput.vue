@@ -44,6 +44,10 @@ export default {
 </script>
 
 <style scoped>
+@media (max-width: 768px) {
+  .number-input { min-height: var(--tap-target-min); min-width: 4.5rem; font-size: 1rem; box-sizing: border-box; }
+}
+
 .int-input-container {
   display: flex;
   flex-direction: column;
