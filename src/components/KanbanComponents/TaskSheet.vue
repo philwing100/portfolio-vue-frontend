@@ -6,13 +6,13 @@
       initialFocus=".task-sheet-text input"
       @close="requestClose"
     >
-      <template #header><span class="modal-title">Add task</span></template>
+      <template #header><span class="modal-title">{{ editing ? 'Edit task' : 'Add task' }}</span></template>
 
       <template #body>
         <form :id="formId" class="task-sheet" data-testid="task-sheet" novalidate @submit.prevent="submit(false)">
           <TextField v-model="text" class="task-sheet-text" label="Task" :maxLength="500" data-testid="task-sheet-text" />
 
-          <div class="task-sheet-row">
+          <div v-if="showWhere" class="task-sheet-row">
             <span :id="`${formId}-where`" class="task-sheet-label">Where</span>
             <div class="view-switch task-sheet-switch" role="group" :aria-labelledby="`${formId}-where`">
               <button
@@ -34,7 +34,7 @@
               <DateInput v-model="date" aria-label="Day" class="task-sheet-date" data-testid="task-sheet-day" />
             </div>
 
-            <div class="task-sheet-row">
+            <div v-if="dayFields" class="task-sheet-row">
               <span :id="`${formId}-status`" class="task-sheet-label">Status</span>
               <div class="view-switch task-sheet-switch" role="group" :aria-labelledby="`${formId}-status`">
                 <button
@@ -56,7 +56,12 @@
             </div>
           </template>
 
-          <DownwardExpandContent label="More details" class="task-sheet-more" data-testid="task-sheet-more">
+          <DownwardExpandContent
+            label="More details"
+            class="task-sheet-more"
+            :initiallyExpanded="editing"
+            data-testid="task-sheet-more"
+          >
             <div class="task-sheet-details">
               <label class="task-sheet-field">
                 <span class="task-sheet-label">Description</span>
@@ -69,18 +74,28 @@
                   data-testid="task-sheet-description"
                 ></textarea>
               </label>
-              <div v-if="where === 'day'" class="task-sheet-times">
+              <div v-if="dayFields" class="task-sheet-times">
                 <div class="task-sheet-field">
                   <span class="task-sheet-label" aria-hidden="true">Start</span>
                   <TimeInput :modelValue="startTime" aria-label="Start" data-testid="task-sheet-start" @update:modelValue="onStart" />
                 </div>
+                <div v-if="editing" class="task-sheet-field">
+                  <span class="task-sheet-label" aria-hidden="true">End</span>
+                  <TimeInput :modelValue="endTime" aria-label="End" data-testid="task-sheet-end" @update:modelValue="onEnd" />
+                </div>
                 <label class="task-sheet-field">
                   <span class="task-sheet-label">Estimate (minutes)</span>
-                  <MinuteInput v-model="estimate" data-testid="task-sheet-estimate" />
+                  <MinuteInput :modelValue="estimate" data-testid="task-sheet-estimate" @update:modelValue="onEstimate" />
                 </label>
               </div>
             </div>
           </DownwardExpandContent>
+
+          <p v-if="editing && (task.meta || task.repeats)" class="task-sheet-meta" data-testid="task-sheet-meta">
+            <template v-if="task.meta">{{ task.meta }}</template>
+            <template v-if="task.meta && task.repeats"> · </template>
+            <template v-if="task.repeats">Repeats {{ task.repeats }} (change it in Settings)</template>
+          </p>
 
           <p v-if="error" class="task-sheet-error" role="alert" data-testid="task-sheet-error">{{ error }}</p>
           <p v-else-if="added" class="task-sheet-added" role="status" data-testid="task-sheet-added">
@@ -90,7 +105,19 @@
         </form>
       </template>
 
-      <template #footer>
+      <template v-if="editing" #footer>
+        <BaseButton variant="secondary" class="task-sheet-btn" data-testid="task-sheet-cancel" @click="$emit('close')">Cancel</BaseButton>
+        <BaseButton
+          variant="primary"
+          type="submit"
+          class="task-sheet-btn"
+          :form="formId"
+          :disabled="blank"
+          :loading="!!saving"
+          data-testid="task-sheet-save"
+        >Save</BaseButton>
+      </template>
+      <template v-else #footer>
         <BaseButton
           variant="secondary"
           class="task-sheet-btn"
@@ -113,8 +140,8 @@
 
     <ConfirmDialog
       :isOpen="confirmDiscard"
-      title="Discard this task?"
-      :message="`'${text.trim()}' hasn't been added yet.`"
+      :title="editing ? 'Discard changes?' : 'Discard this task?'"
+      :message="editing ? 'Your changes to this task haven\'t been saved.' : `'${text.trim()}' hasn't been added yet.`"
       confirmLabel="Discard"
       @confirm="discard"
       @close="confirmDiscard = false"
@@ -126,7 +153,8 @@
 // The board's "Add task" sheet (T-055): a bottom sheet on phones, a dialog on desktop. It collects
 // the task and calls `save(task, { another })`, which adds it (Board.vue) and resolves to
 // `{ message, undo }`, or throws an Error whose `userMessage` is shown here (the sheet stays open,
-// nothing typed is lost). Built so T-056 can open an existing task in it.
+// nothing typed is lost). With `task` it edits an existing task instead (T-056): "Edit task", Save /
+// Cancel, End time, the read-only meta line; `save` gets the edited values plus `kind` and `id`.
 import GenericModal from '@/components/GeneralComponents/GenericModal.vue';
 import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
 import TextField from '@/components/GeneralComponents/TextField.vue';
@@ -137,7 +165,8 @@ import TimeInput from '@/components/ListItems/TimeInput.vue';
 import MinuteInput from '@/components/ListItems/MinuteInput.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { KANBAN_COLUMNS } from './KanbanBoard.vue';
-import { defaultStartTime, DEFAULT_ESTIMATE_MINUTES } from '@/backlog.js';
+import { defaultStartTime, formatTime, DEFAULT_ESTIMATE_MINUTES } from '@/backlog.js';
+import { timeToMinutes } from '@/date.js';
 import '@/views/cssViews/Dashboard.css'; // .view-switch (the segmented switch look)
 
 let sheetCount = 0;
@@ -154,6 +183,9 @@ export default {
     defaults: { type: Object, default: () => ({}) },
     lists: { type: Array, default: () => [] },   // titles of the board day's visible lists
     save: { type: Function, required: true },    // (task, { another }) => Promise<{ message, undo }>
+    // edit mode (T-056): { kind: 'day' | 'backlog', id, text, description, listTitle, startTime, endTime,
+    // estimate, meta, repeats }; the status and day come from `defaults`
+    task: { type: Object, default: null },
   },
   emits: ['close'],
   data() {
@@ -170,7 +202,9 @@ export default {
       description: '',
       startTime: null,
       startTouched: false,
+      endTime: null,
       estimate: String(DEFAULT_ESTIMATE_MINUTES),
+      initial: '', // the form as it opened (edit mode: what "unsaved changes" compares with)
       saving: null, // 'close' | 'another' while saving
       error: '',
       added: null,  // { message, undo } of the last "Add another"
@@ -181,9 +215,20 @@ export default {
     blank() {
       return !this.text.trim();
     },
+    editing() {
+      return !!this.task;
+    },
+    // Where (Day / Backlog): when adding, and when editing a backlog task (Day schedules it)
+    showWhere() {
+      return !this.editing || this.task.kind === 'backlog';
+    },
+    // Status, List and the times: a task that is (or will be) on a day; not when scheduling a backlog task
+    dayFields() {
+      return this.where === 'day' && !(this.editing && this.task.kind === 'backlog');
+    },
     // the list picker: only for the board's own day when it has more than one list
     showList() {
-      return this.where === 'day' && this.date === this.boardDate && this.lists.length > 1;
+      return this.dayFields && this.date === this.boardDate && this.lists.length > 1;
     },
   },
   watch: {
@@ -200,29 +245,53 @@ export default {
   methods: {
     reset() {
       const d = this.defaults || {};
-      this.text = '';
+      const t = this.task || {};
+      this.text = t.text || '';
       this.where = d.where === 'backlog' ? 'backlog' : 'day';
       this.date = d.date || this.boardDate;
       this.status = KANBAN_COLUMNS.some((c) => c.key === d.status) ? d.status : 'todo';
-      this.listTitle = this.lists[0] || '';
-      this.description = '';
-      this.startTouched = false;
-      this.startTime = defaultStartTime(this.date);
-      this.estimate = String(DEFAULT_ESTIMATE_MINUTES);
+      this.listTitle = (t.listTitle && this.lists.includes(t.listTitle) ? t.listTitle : this.lists[0]) || '';
+      this.description = t.description || '';
+      this.startTouched = !!this.task; // an existing task keeps its times when its day changes
+      // an existing task without a start keeps none unless one is picked
+      this.startTime = this.task ? (t.startTime || null) : defaultStartTime(this.date);
+      this.endTime = t.endTime || null;
+      this.estimate = t.estimate ? String(t.estimate) : String(DEFAULT_ESTIMATE_MINUTES);
       this.saving = null;
       this.error = '';
       this.added = null;
       this.confirmDiscard = false;
+      this.$nextTick(() => { this.initial = this.snapshot(); });
+    },
+    snapshot() {
+      return JSON.stringify([this.text, this.where, this.date, this.status, this.listTitle, this.description,
+        this.startTime, this.endTime, this.estimate]);
     },
     onStart(value) {
       if (value === this.startTime) return; // TimeInput re-emits its value on every blur
       this.startTime = value;
       this.startTouched = true;
+      // editing: the task keeps its length, so the end moves with the start
+      const start = timeToMinutes(value);
+      if (this.editing && start !== null && Number(this.estimate) > 0) this.endTime = formatTime(start + Number(this.estimate));
+    },
+    onEnd(value) {
+      if (value === this.endTime) return;
+      this.endTime = value;
+      const minutes = timeToMinutes(value) - timeToMinutes(this.startTime);
+      if (minutes > 0) this.estimate = String(minutes);
+    },
+    onEstimate(value) {
+      this.estimate = value;
+      const start = timeToMinutes(this.startTime);
+      if (this.editing && start !== null && Number(value) > 0) this.endTime = formatTime(start + Number(value));
     },
     /** What was entered, for `save`. */
-    task() {
+    values() {
       const onBoardDay = this.where === 'day' && this.date === this.boardDate;
       return {
+        kind: this.task ? this.task.kind : null,
+        id: this.task ? this.task.id : null,
         text: this.text.trim(),
         where: this.where,
         date: this.date,
@@ -230,6 +299,7 @@ export default {
         listTitle: onBoardDay && this.lists.length > 1 && this.lists.includes(this.listTitle) ? this.listTitle : null,
         description: this.description,
         startTime: this.startTime,
+        endTime: this.endTime,
         estimate: this.estimate,
       };
     },
@@ -239,7 +309,7 @@ export default {
       this.error = '';
       this.added = null;
       try {
-        const result = await this.save(this.task(), { another });
+        const result = await this.save(this.values(), { another });
         if (another) {
           this.added = result || null;
           this.text = '';
@@ -272,7 +342,7 @@ export default {
     /** ×, Escape or the backdrop: close, but ask first if a task has been typed. */
     requestClose() {
       if (this.saving) return;
-      if (!this.blank) {
+      if (this.editing ? this.snapshot() !== this.initial : !this.blank) {
         this.confirmDiscard = true;
         return;
       }
@@ -361,6 +431,11 @@ export default {
   font-size: 0.85rem;
 }
 .task-sheet-textarea:focus { outline: none; border-color: var(--accentColor); }
+.task-sheet-meta {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  opacity: 0.8;
+}
 .task-sheet-error {
   margin: 0;
   padding: 0.4rem 0.6rem;

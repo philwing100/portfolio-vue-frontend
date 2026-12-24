@@ -23,6 +23,8 @@
         :delay-on-touch-only="true"
         :data-status="column.key"
         @change="(event) => onDragChange(column.key, event)"
+        @start="dragging = true"
+        @end="onDragEnd"
       >
         <template #item="{ element: card, index: cardIndex }">
           <article
@@ -36,6 +38,10 @@
             aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
             @keydown.alt.up.self.prevent="nudgeCard(column, cardIndex, -1)"
             @keydown.alt.down.self.prevent="nudgeCard(column, cardIndex, 1)"
+            :aria-label="openable && card.itemId ? `Open '${card.text}'` : null"
+            @click="onCardClick(card, $event)"
+            @keydown.enter.self.prevent="openCard(card)"
+            @keydown.space.self.prevent="openCard(card)"
           >
             <div class="kanban-card-text">{{ card.text }}</div>
             <div v-if="card.description" class="kanban-card-description" data-testid="kanban-card-description">{{ card.description }}</div>
@@ -127,10 +133,14 @@ export default {
     backlogEnabled: { type: Boolean, default: false }, // show "Backlog" on cards (T-012)
     busy: { type: Boolean, default: false },
     addEnabled: { type: Boolean, default: false }, // "+ Add task" at the foot of each column (T-055)
+    openable: { type: Boolean, default: false },   // a click / Enter on a card emits open(itemId) (T-056)
     highlightId: { type: String, default: null },  // itemId of a just-added card: shown and highlighted
     filter: { type: Function, default: null }, // T-059: (card) => show it?; null = show all
   },
-  emits: ['update:lists', 'move-to-backlog', 'add'],
+  emits: ['update:lists', 'move-to-backlog', 'add', 'open'],
+  data() {
+    return { dragging: false };
+  },
   watch: {
     highlightId(id) {
       if (id) this.$nextTick(() => this.revealCard(id));
@@ -192,6 +202,18 @@ export default {
           cards.scrollTop = Math.max(0, top - 8);
         }
       }
+    },
+    /** A click on the card body (not its buttons, not the end of a drag) opens the task. */
+    onCardClick(card, event) {
+      if (this.dragging || (event.target.closest && event.target.closest('button, a, input, select, textarea'))) return;
+      this.openCard(card);
+    },
+    openCard(card) {
+      if (this.openable && card.itemId && !this.dragging) this.$emit('open', card.itemId);
+    },
+    onDragEnd() {
+      // a touch drag can end in a click on the card: ignore it
+      setTimeout(() => { this.dragging = false; }, 50);
     },
     onDragChange(status, event) {
       // T-058: a drop within the column (moved) or from another one (added) ranks the card at its
@@ -301,6 +323,10 @@ export default {
   padding: 0.5rem 0.6rem;
   cursor: grab;
   user-select: none;
+}
+.kanban-card:focus-visible {
+  outline: 0.125rem solid var(--color-focus);
+  outline-offset: 0.125rem;
 }
 .kanban-card.done .kanban-card-text {
   text-decoration: line-through;

@@ -254,6 +254,13 @@ blank, `loading` while saving. Closing with something typed asks "Discard this t
   sheet stays open with what was typed)
 - **Emits:** `close`
 - `Board.vue` does the saving (`newDayTask` in `src/backlog.js`), the toast and the Undo.
+- **Edit mode (T-056):** pass `task` = `{ kind: 'day' | 'backlog', id, text, description, listTitle, startTime,
+  endTime, estimate, meta, repeats }` (status and day come from `defaults`). Header "Edit task", footer
+  Cancel / Save, More details open, an End time (`TimeInput`; Start moves End, End or Estimate change
+  each other), and a read-only line: `meta` (`metaLine` from `taskMeta.js`) and "Repeats <frequency>"
+  for recurring instances. A day task has no Where; a backlog task has Task, Description and Where (Day
+  shows only the Day picker: it is scheduled like "This week…"). `save` gets the values plus `kind`
+  and `id`. Closing (×, Escape, backdrop) with unsaved changes asks "Discard changes?"; Cancel just closes.
 
 ## Root-level Components
 

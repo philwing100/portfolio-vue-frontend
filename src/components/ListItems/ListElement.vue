@@ -215,7 +215,7 @@ import './ListElement.css';
 import { getTodayDate } from '../../date.js';
 import { newItemId } from '../../itemIds.js';
 import {
-  newItemMeta, carriedMeta, touch, setComplete, setDescription, attemptsLabel, shortDateTime,
+  newItemMeta, carriedMeta, touch, setComplete, setDescription, attemptsLabel, metaLine, repeatLabel,
 } from '../../taskMeta.js';
 import { mapState } from 'vuex';
 import { debounce } from 'lodash';
@@ -443,15 +443,7 @@ export default {
   methods: {
     attemptsLabel,
     /** "Created 8 Dec 09:00 · Done 10 Dec 10:00 · Missed 2×" for the item editor (T-012). */
-    metaLine(item) {
-      if (!item) return '';
-      const parts = [];
-      if (item.createdAt) parts.push(`Created ${shortDateTime(item.createdAt)}`);
-      if (item.complete && item.completedAt) parts.push(`Done ${shortDateTime(item.completedAt)}`);
-      const missed = attemptsLabel(item);
-      if (missed) parts.push(missed);
-      return parts.join(' · ');
-    },
+    metaLine, // T-056: shared with the board's task sheet (taskMeta.js)
     moveToBacklog(index) {
       const item = this.currentItems[index];
       if (!item) return;
@@ -1221,9 +1213,7 @@ export default {
       this.editingIndex = null;
       this.editingTemp = null;
     },
-    repeatLabel(type) {
-      return { daily: 'daily', weekly: 'weekly', monthly: 'monthly', interval: 'every few days' }[type] || '';
-    },
+    repeatLabel,
     async handleRecurringSelect(choice) {
       if (!this.editingTemp) return;
       this.editingTemp.showRecurringMenu = false;
