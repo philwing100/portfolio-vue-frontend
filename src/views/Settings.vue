@@ -91,6 +91,9 @@ export default {
     saveColors() {
       // Save to localStorage
       localStorage.setItem('siteColors', JSON.stringify(this.tempColors));
+      // What Revert goes back to: the saved colours. Before T-038 Revert after a Save showed the
+      // pre-save colours in the pickers while the page kept the saved ones.
+      this.initialColors = { ...this.tempColors };
       // Apply globally
       document.documentElement.style.setProperty('--primaryColor', this.tempColors.primary);
       document.documentElement.style.setProperty('--secondaryColor', this.tempColors.secondary);
