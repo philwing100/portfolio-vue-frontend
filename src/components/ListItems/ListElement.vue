@@ -1,10 +1,20 @@
 <template>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-
   <div class="template-container">
     <!-- List dropdown selector -->
     <div v-if="!multiplayer" class="list-dropdown-container">
-      <div class="list-dropdown" @click="toggleListDropdown">
+      <!-- T-041: Tab + Enter/Space open the list menu. While it is open the title inside is an
+           editable field, so the box stops being a button then (no field inside a button). -->
+      <div
+        class="list-dropdown"
+        :role="isListDropdownOpen ? null : 'button'"
+        tabindex="0"
+        :aria-expanded="isListDropdownOpen ? null : 'false'"
+        :aria-label="isListDropdownOpen ? null : `List: ${currentList.title}. Choose or rename lists`"
+        data-testid="list-dropdown"
+        @click="toggleListDropdown"
+        @keydown.enter.self.prevent="toggleListDropdown"
+        @keydown.space.self.prevent="toggleListDropdown"
+      >
         <div 
           class="current-list-title" 
           :contenteditable="isListDropdownOpen"
@@ -16,7 +26,7 @@
         >
           {{ currentList.title }}
         </div>
-        <i class="fa-solid fa-chevron-down dropdown-icon" :class="{ 'rotated': isListDropdownOpen }"></i>
+        <font-awesome-icon icon="chevron-down" class="dropdown-icon" :class="{ 'rotated': isListDropdownOpen }" aria-hidden="true" />
       </div>
       
       <div v-if="isListDropdownOpen" class="list-dropdown-menu">
@@ -25,7 +35,10 @@
           :key="listIndex"
           class="list-dropdown-item"
           :class="{ active: currentListIndex === listIndex }"
+          tabindex="0"
           @click="selectListForEditing(listIndex)"
+          @keydown.enter.self.prevent="selectListForEditing(listIndex)"
+          @keydown.space.self.prevent="selectListForEditing(listIndex)"
         >
           <span 
             class="list-item-title"
@@ -38,18 +51,27 @@
           </span>
           <button 
             v-if="lists.length > 1"
+            type="button"
             class="remove-list-btn-dropdown" 
             @click.stop="removeList(listIndex)"
-            aria-label="Remove list"
+            :aria-label="`Remove list ${list.title}`"
+            :title="`Remove list ${list.title}`"
           >
-            <i class="fa-solid fa-xmark"></i>
+            <font-awesome-icon icon="xmark" />
           </button>
         </div>
         
         <div class="list-dropdown-divider"></div>
         
-        <div class="list-dropdown-item new-list-item" @click="addNewList">
-          <i class="fa-solid fa-plus"></i>
+        <div
+          class="list-dropdown-item new-list-item"
+          role="button"
+          tabindex="0"
+          @click="addNewList"
+          @keydown.enter.self.prevent="addNewList"
+          @keydown.space.self.prevent="addNewList"
+        >
+          <font-awesome-icon icon="plus" />
           <span>New List</span>
         </div>
       </div>
@@ -75,7 +97,7 @@
           @dragover="dragOver" @drop="drop(index)">
           <div class="item-container" @click="focusEditable(index);">
             <CheckBoxOneWay
-              label=""
+              :label="`Done: ${item.textString || 'new task'}`"
               @click.stop
               :checked="item.complete"
               @checkbox-toggled="handleCheckboxToggled(index, $event)"
@@ -88,7 +110,7 @@
             </div>
             <span v-if="item.description || item.attempts" class="item-badges">
               <span v-if="item.description" class="item-badge" title="Has a description" data-testid="item-has-description">
-                <i class="fa-solid fa-align-left"></i>
+                <font-awesome-icon icon="align-left" />
               </span>
               <span v-if="item.attempts" class="item-badge" :title="attemptsLabel(item)" data-testid="item-attempts">↻{{ item.attempts }}</span>
             </span>
@@ -99,6 +121,7 @@
               <div class="editor-input">
                 <label class="editor-label">Start</label>
                 <TimeInput 
+                  aria-label="Start time"
                   v-model="editingTemp.scheduledStartTime" 
                   :maxTime="editingTemp.scheduledEndTime"
                 />
@@ -106,6 +129,7 @@
               <div class="editor-input">
                 <label class="editor-label">End</label>
                 <TimeInput 
+                  aria-label="End time"
                   v-model="editingTemp.scheduledEndTime" 
                   :minTime="editingTemp.scheduledStartTime"
                 />
@@ -139,8 +163,8 @@
                   @select="handleRecurringSelect"
                 >
                   <template #trigger>
-                    <button class="recurring-btn" data-testid="repeat-button">
-                      <i class="fa-solid fa-repeat"></i>
+                    <button type="button" class="recurring-btn" data-testid="repeat-button" aria-haspopup="menu">
+                      <font-awesome-icon icon="repeat" />
                       {{ editingTemp.recurringTaskId ? `repeats ${repeatLabel(editingTemp.recurringFrequency)}` : 'repeat?' }}
                     </button>
                   </template>
@@ -156,8 +180,15 @@
                   :disabled="dayActionBusy"
                   title="Move this task to the backlog"
                   @click="moveToBacklog(index)"
-                ><i class="fa-solid fa-inbox"></i> Backlog</button>
-                <button class="delete-btn" @click="deleteItem(index)"><i class="fa-solid fa-trash"></i></button>
+                ><font-awesome-icon icon="inbox" /> Backlog</button>
+                <button
+                  type="button"
+                  class="delete-btn"
+                  aria-label="Delete task"
+                  title="Delete task"
+                  data-testid="item-delete"
+                  @click="deleteItem(index)"
+                ><font-awesome-icon icon="trash" /></button>
               </div>
             </div>
           </div>

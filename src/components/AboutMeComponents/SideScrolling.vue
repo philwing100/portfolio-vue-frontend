@@ -15,47 +15,7 @@
 </template>
 
 <script>
-import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
-import { library } from "@fortawesome/fontawesome-svg-core";
-import {
-  faJs,
-  faHtml5,
-  faCss3,
-  faNodeJs,
-  faVuejs,
-  faJava,
-  faGithub,
-  faGitAlt,
-  faMicrosoft,
-  faLinux,
-  faPython,
-  faUbuntu
-} from "@fortawesome/free-brands-svg-icons";
-import { faDatabase, faTerminal, faCode, faRobot } from "@fortawesome/free-solid-svg-icons";
-
-library.add(
-  faJs,
-  faHtml5,
-  faCss3,
-  faNodeJs,
-  faVuejs,
-  faJava,
-  faGithub,
-  faGitAlt,
-  faMicrosoft,
-  faLinux,
-  faPython,
-  faUbuntu,
-  faDatabase,
-  faTerminal,
-  faCode,
-  faRobot
-);
-
 export default {
-  components: {
-    FontAwesomeIcon,
-  },
   data() {
     return {
       // Icons chosen to reflect Languages, Technologies, and Developer Tools

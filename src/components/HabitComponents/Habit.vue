@@ -30,22 +30,19 @@
       <span class="highest-streak" data-testid="habit-highest-streak">🏆 {{ habit.highestStreak }}</span>
       <button class="gear-btn" type="button" data-testid="habit-edit" :aria-label="`Edit ${habit.title}`"
         @click.stop="$emit('edit', habit)">
-        <font-awesome-icon :icon="gearIcon" />
+        <font-awesome-icon icon="gear" />
       </button>
     </div>
   </div>
 </template>
 
 <script>
-import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
-import { faCog } from "@fortawesome/free-solid-svg-icons";
 import { canCheckIn, isScheduledOn, localYmd } from "@/streaks";
 
 // A habit card. Clicking it emits `check-in`; the parent (Habits.vue) applies the change, saves it
 // and rolls back on failure. This component never changes its `habit` prop.
 export default {
   name: "Habit",
-  components: { FontAwesomeIcon },
   props: {
     habit: { type: Object, required: true },
   },
@@ -65,9 +62,6 @@ export default {
     },
     lastUpdatedToday() {
       return this.habit.lastUpdated === localYmd();
-    },
-    gearIcon() {
-      return faCog;
     },
     waveColors() {
       return [
