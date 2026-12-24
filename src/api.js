@@ -50,6 +50,8 @@ function validateToken() {
 //             attempts?: number,           // times moved off a past day unfinished
 //             history?: [{ date: 'YYYY-MM-DD', outcome: 'completed' | 'missed' | 'moved' }], // max 50
 //             source?: 'manual' | 'backlog' | 'recurring',
+//             boardRank?: number,          // T-058: order within its board column (lower = higher up;
+//                                          // unranked cards follow in list order), see src/boardRank.js
 //           },
 //           ...
 //         ]

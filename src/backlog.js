@@ -11,6 +11,11 @@
 // API (parent_page 'backlog', fixed date), so no database migration is needed and it syncs per
 // user. A local copy (localStorage 'backlog') makes it work logged out and loads instantly; the
 // newer copy (by updatedAt) wins on load.
+//
+// Order (T-058): the backlog is shown in its array order, which the user sets by dragging (or
+// Alt+Up/Down); a new task goes on top. Backlogs saved before that (no `ordered` flag) are sorted
+// newest first once, on load; every save then stores the order with `ordered: true` (on the state
+// and on the saved list).
 
 import { getList, createList } from './api.js';
 import { getTodayDate, timeToMinutes } from './date.js';
@@ -28,7 +33,7 @@ const DEFAULT_LIST_TITLE = 'Daily List'; // what the dashboard calls a day's fir
 export const DEFAULT_ESTIMATE_MINUTES = 30;
 
 export function emptyBacklog() {
-  return { items: [], updatedAt: null };
+  return { items: [], updatedAt: null, ordered: true };
 }
 
 function newId() {
@@ -56,12 +61,21 @@ export function backlogItemFromDayItem(dayItem, fromDate, today = getTodayDate()
   };
 }
 
+/** Newest first; items created in the same instant keep "added later = higher" (the old display order). */
+function newestFirst(items) {
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => String(b.item.createdAt || '').localeCompare(String(a.item.createdAt || '')) || b.index - a.index)
+    .map(({ item }) => item);
+}
+
 function normalize(raw) {
   const state = emptyBacklog();
   if (!raw || typeof raw !== 'object') return state;
-  state.items = Array.isArray(raw.items)
+  const items = Array.isArray(raw.items)
     ? raw.items.filter((i) => i && String(i.textString || '').trim()).map((i) => ({ ...i, id: i.id || newId() }))
     : [];
+  state.items = raw.ordered === true ? items : newestFirst(items); // T-058: sorted once
   state.updatedAt = raw.updatedAt || null;
   return state;
 }
@@ -70,7 +84,7 @@ function toListObject(state) {
   return {
     parent_page: BACKLOG_PARENT_PAGE,
     date: BACKLOG_DATE,
-    lists: [{ title: 'Backlog', visible: false, color: '#000000', items: state.items }],
+    lists: [{ title: 'Backlog', visible: false, color: '#000000', ordered: true, items: state.items }],
     timestamp: state.updatedAt || new Date().toISOString(),
   };
 }
@@ -78,7 +92,7 @@ function toListObject(state) {
 function fromListObject(obj) {
   const list = obj && Array.isArray(obj.lists) ? obj.lists[0] : null;
   if (!list) return null;
-  return normalize({ items: list.items, updatedAt: obj.timestamp });
+  return normalize({ items: list.items, updatedAt: obj.timestamp, ordered: list.ordered });
 }
 
 export function loadLocalBacklog() {
@@ -129,7 +143,8 @@ export async function loadBacklog(isAuthenticated) {
  * A failed backend save is logged; the local copy is newer, so the next load pushes it again.
  */
 export async function saveBacklog(state, isAuthenticated) {
-  const next = { ...normalize(state), updatedAt: new Date().toISOString() };
+  // what the app holds is in display order (it was loaded through normalize), so it is saved as is
+  const next = { ...normalize({ ...state, ordered: true }), updatedAt: new Date().toISOString() };
   saveLocal(next);
   if (isAuthenticated) {
     try {

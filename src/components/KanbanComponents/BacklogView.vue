@@ -20,14 +20,31 @@
       <p v-else-if="notice" class="backlog-notice" role="status" data-testid="backlog-notice">{{ notice }}</p>
     </header>
 
-    <ul v-if="sortedItems.length" class="backlog-items">
+    <!-- T-058: drag (long press on phones) or Alt+Up/Down to reorder; the order is the array's -->
+    <draggable
+      v-if="items.length"
+      :model-value="items"
+      item-key="id"
+      tag="ul"
+      class="backlog-items"
+      ghost-class="backlog-ghost"
+      :delay="250"
+      :delay-on-touch-only="true"
+      filter="input, textarea, select"
+      :prevent-on-filter="false"
+      @update:model-value="(next) => $emit('reorder', next)"
+    >
+      <template #item="{ element: item, index }">
       <li
-        v-for="item in sortedItems"
-        :key="item.id"
         class="backlog-item"
         :class="{ busy: busyId === item.id }"
         data-testid="backlog-item"
         :data-text="item.textString"
+        :data-id="item.id"
+        tabindex="0"
+        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+        @keydown.alt.up.self.prevent="nudge(index, -1)"
+        @keydown.alt.down.self.prevent="nudge(index, 1)"
       >
         <div class="backlog-item-main">
           <span class="backlog-item-text">{{ item.textString }}</span>
@@ -86,7 +103,8 @@
           </div>
         </div>
       </li>
-    </ul>
+      </template>
+    </draggable>
     <p v-else class="backlog-empty" data-testid="backlog-empty">
       Nothing in the backlog. Add tasks here that don't belong to a day yet.
     </p>
@@ -97,30 +115,24 @@
 import { getTodayDate, weekDates, describeDate } from '@/date.js';
 import { shortDateTime } from '@/taskMeta.js';
 import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
+import draggable from 'vuedraggable';
 
 export default {
   name: 'BacklogView',
-  components: { BaseButton },
+  components: { BaseButton, draggable },
   props: {
-    items: { type: Array, required: true },   // backlog items { id, textString, createdAt, description?, attempts? }
+    items: { type: Array, required: true },   // backlog items { id, textString, createdAt, description?, attempts? }, shown in this order
     busyId: { type: String, default: null },  // item being moved/deleted right now
     error: { type: String, default: '' },
     notice: { type: String, default: '' },
   },
-  emits: ['add', 'delete', 'schedule', 'update-description'],
+  emits: ['add', 'delete', 'schedule', 'update-description', 'reorder'], // reorder: the items in their new order (T-058)
   data() {
     return { newText: '', expandedId: null, draft: '' };
   },
   computed: {
     today() {
       return getTodayDate();
-    },
-    sortedItems() {
-      // newest first; items created in the same instant keep "added later = higher"
-      return this.items
-        .map((item, index) => ({ item, index }))
-        .sort((a, b) => String(b.item.createdAt || '').localeCompare(String(a.item.createdAt || '')) || b.index - a.index)
-        .map(({ item }) => item);
     },
     weekDays() {
       return weekDates(this.today).map((date) => {
@@ -152,6 +164,19 @@ export default {
       if (!text) return;
       this.$emit('add', text);
       this.newText = '';
+    },
+    /** Alt+Up / Alt+Down on a focused row: move it one place (T-058); focus stays on it. */
+    nudge(index, delta) {
+      const target = index + delta;
+      if (target < 0 || target >= this.items.length) return;
+      const next = [...this.items];
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      this.$emit('reorder', next);
+      this.$nextTick(() => {
+        const el = this.$el.querySelector(`[data-testid="backlog-item"][data-id="${CSS.escape(item.id)}"]`);
+        if (el) el.focus();
+      });
     },
     onPickDay(item, event) {
       const date = event.target.value;
@@ -228,6 +253,8 @@ export default {
   padding: 0.5rem 0.6rem;
 }
 .backlog-item.busy { opacity: 0.6; }
+.backlog-item { cursor: grab; }
+.backlog-ghost { opacity: 0.4; }
 .backlog-item { flex-wrap: wrap; }
 .backlog-item-main { flex: 1; min-width: 0; }
 .backlog-item-text { word-break: break-word; }

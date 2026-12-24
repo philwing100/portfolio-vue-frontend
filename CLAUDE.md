@@ -133,7 +133,7 @@ List payload shape: `{ parent_page, date, lists: [{ title, visible, color, items
 
 Item fields: `textString, scheduledDate, scheduledTime, scheduledStartTime, scheduledEndTime, taskTimeEstimate, color, dueDateCheckbox, dueDate, complete`, plus `status` ('todo' | 'in-progress', kanban; `complete` wins) and `recurringTaskId`/`recurringDate` (instances of a recurring rule). `recurringTask`/`recurringFrequency` are legacy display fields.
 
-Task metadata (T-012, `src/taskMeta.js`, all optional so older items keep working): `itemId` (stable UUID from T-010; the task's id on days, in the backlog and on board cards), `description`, `createdAt` (older items get it on their next save, not on load), `updatedAt`, `completedAt` (set/cleared with `complete` via `setComplete`), `attempts` and `history` (`[{ date, outcome: 'completed'|'missed'|'moved' }]`, max 50), `source` (`manual`/`backlog`/`recurring`). A task moved off a past day unfinished counts one attempt (`leaveDay`); this happens only on a user action: **Move to today** (roll-over bar above a past day's list) or **Backlog** (item editor / board card). Moves keep id, description, attempts and history.
+Task metadata (T-012, `src/taskMeta.js`, all optional so older items keep working): `itemId` (stable UUID from T-010; the task's id on days, in the backlog and on board cards), `description`, `createdAt` (older items get it on their next save, not on load), `updatedAt`, `completedAt` (set/cleared with `complete` via `setComplete`), `attempts` and `history` (`[{ date, outcome: 'completed'|'missed'|'moved' }]`, max 50), `source` (`manual`/`backlog`/`recurring`), `boardRank` (T-058, below). A task moved off a past day unfinished counts one attempt (`leaveDay`); this happens only on a user action: **Move to today** (roll-over bar above a past day's list) or **Backlog** (item editor / board card). Moves keep id, description, attempts and history.
 
 `parent_page` values: `dashboard` (one list object per day) and `recurring-tasks` (date `2000-01-01`: the recurring rules + ledger).
 
@@ -193,7 +193,7 @@ Edited via the Settings page with `vue-color` color pickers.
 | `dashboard-list-conflict:YYYY-MM-DD` | T-039: unsent local edits of a day kept aside when the backend's copy won on load (one per day; `keptAt`, `backendTimestamp`). "Use my version" in the notice restores it |
 | `dashboard:calendarView` | Dashboard view: `day` / `week` / `month` |
 | `board:view` | Board page view: `board` / `backlog` |
-| `backlog` | `{ items: [{ id, textString, createdAt, description?, attempts?, history?, source? }], updatedAt }` — backlog tasks (`src/backlog.js`) |
+| `backlog` | `{ items: [{ id, textString, createdAt, description?, attempts?, history?, source? }], updatedAt, ordered }` — backlog tasks in display order (`src/backlog.js`; `ordered: true` since T-058, an older copy is sorted newest first once on load) |
 | `sidebar:desktop` | `{ open, width }` desktop sidebar state (migrates legacy `isSideBarExtended`) |
 | `recurring-tasks` | `{ rules, ledger, stats, updatedAt }` local copy of recurring-task rules (+ per-rule stats, T-012) |
 | `pomodoro_show_pip` | Pomodoro picture-in-picture preference |
@@ -268,6 +268,15 @@ Two views (switch top right, remembered in `board:view`):
   `removeItemsFromDay`, load-and-save like `appendItemsToDay`); "Add another" keeps it open and shows
   the same line with Undo inside the sheet. The Undo for the board's day is dropped when the day changes,
   and all of them when the page is left (T-034 rule). Spec: `e2e/board-add-task.spec.js`.
+- **Ranking (T-058, `src/boardRank.js`):** a column shows cards by the item's `boardRank`, then the unranked ones in
+  list/item order (so an old day looks as before). Dragging a card within a column or to a position in another one,
+  or Alt+↑/↓ on a focused card, gives only that card a rank between its new neighbours (fractional); the column is
+  renumbered (1024, 2048, …) when the card lands below an unranked card or the gap gets too small. Ranks are computed
+  against the cards the column shows (`rankMove(neighbours, key, index)`), so it works with filters. Saved through
+  the normal `update:lists` path; the dashboard lists keep their own item order. The ◀ ▶ buttons change the column and
+  keep the card's rank. The backlog is shown in its array order: drag a row (long press on phones; not from its
+  inputs) or Alt+↑/↓ on a focused row; a new task goes on top, a task moved there from a day goes at the bottom.
+  Spec: `e2e/board-ranking.spec.js`.
 
 ---
 
