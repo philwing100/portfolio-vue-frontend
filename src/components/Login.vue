@@ -15,6 +15,7 @@
 <script>
 import { mapState } from 'vuex'; // Importing Vuex to access state
 import { baseURL } from '../axios'; // Importing the base URL from axios
+import { isNative, startNativeLogin } from '../native.js';
 
 export default {
   name: 'LoginComponent',
@@ -23,6 +24,11 @@ export default {
   },
   methods: {
     redirectToGoogleSignIn() {
+      // Android app: Google login has to run in the system browser (see src/native.js).
+      if (isNative()) {
+        startNativeLogin(baseURL);
+        return;
+      }
       // Redirecting to Google login
       window.location.href = `${baseURL}/auth/google`;
     },

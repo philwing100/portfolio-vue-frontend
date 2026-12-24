@@ -25,6 +25,7 @@ Read your caveman skill.
 | Drag-and-drop | vuedraggable |
 | Build | Webpack 5 via Vue CLI 5 (maintenance mode), Node 26 (`engines`, `.nvmrc`) |
 | Other | lodash, vue-color |
+| Android app | Capacitor 9 (`capacitor.config.json`, `android/`), `@capgo/capacitor-updater` self-hosted OTA, see README → Android app (T-023) |
 | Tests | Playwright (installed Microsoft Edge), fake backend in the browser |
 
 ---
@@ -118,9 +119,11 @@ Token is persisted in `localStorage('token')` and injected by axios interceptor 
 
 ## Backend / API
 
-**Base URL:**
-- Production: `https://portfolio-backend-pi-liart.vercel.app`
-- Local: `http://localhost:3000`
+**Base URL** (`src/apiBase.js`, used by `axios.js` and `SignUp.vue`):
+- `VUE_APP_API_URL` if set at build time
+- Dev server opened over the LAN (phone live reload): `http://<that host>:3000`
+- Android app: production (its page is `https://localhost`, so never decide by hostname alone)
+- `localhost`: `http://localhost:3000`; otherwise production `https://portfolio-backend-pi-liart.vercel.app`
 - All calls go through `/api` prefix
 
 **`src/api.js` key functions:**
@@ -166,6 +169,13 @@ Task metadata (T-012, `src/taskMeta.js`, all optional so older items keep workin
 3. Backend redirects back with `?token=...` in URL
 4. `handleGoogleLogin()` action stores token → localStorage + Vuex
 5. Axios interceptor adds `authorization: <token>` to all requests
+
+**Android app (T-023, `src/native.js`):** Google blocks OAuth in the WebView, so "Sign in with Google" opens
+`{baseURL}/auth/google?client=app&challenge=...` in the system browser (`@capacitor/browser`). The backend redirects
+to `com.phillipring.portfolio://auth?code=...`; `initNativeApp` (main.js) catches it (`App` `appUrlOpen`, or
+`getLaunchUrl` on a cold start), closes the browser and trades code + PKCE verifier at `POST /auth/app/exchange`.
+Google Calendar connect also opens in the system browser and reloads the status when it closes. All of this is a
+no-op on the website (`isNative()` false).
 
 ---
 
@@ -525,4 +535,6 @@ Quick-reference for every reusable component — props, emits, and usage snippet
 - **Before committing**: `npm run lint`, `npm run build`, then the relevant specs. (`npm run check` runs lint + build + the full suite; agents don't use it.)
 - `npm run lint` runs ESLint directly (the Vue CLI lint plugin isn't installed) with `--max-warnings 0`; it is at **0 errors and must stay there**. Config: `.eslintrc.js` (moved out of `package.json` in T-038 so exceptions carry their reason; the only one is `multi-word-component-names` for the `<script setup>` `Button.vue`, until T-037 replaces it). Give new components a multi-word `name`.
 - `npm audit` lists dev-only findings in the Vue CLI dev server and `glob`. The production dependencies (`npm audit --omit=dev`) are clean. `overrides` in `package.json` pin patched versions of some build-tool dependencies.
+- `e2e/android-app.spec.js` (T-023) emulates the Android shell in Edge: `window.androidBridge` + Capacitor's own `native-bridge.js` + a fake native side (`emulateAndroid(page, mockApi)` → `calls(plugin, method)`, `fire('App.appUrlOpen', data)`). It also has Node-only tests of the build scripts (OTA bundle, zip, Android patch, native fingerprint).
+- `npm run ci` (T-023) is the local CI: tests, build + OTA bundle check, native guard, APK when native changed, adb install. See README → Android app.
 

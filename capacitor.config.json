@@ -1,0 +1,18 @@
+{
+  "appId": "com.phillipring.portfolio",
+  "appName": "Portfolio",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": "atBackground",
+      "updateUrl": "https://portfolio-backend-pi-liart.vercel.app/api/app/update",
+      "channelUrl": "https://portfolio-backend-pi-liart.vercel.app/api/app/channel",
+      "statsUrl": "",
+      "appReadyTimeout": 10000,
+      "resetWhenUpdate": true
+    }
+  }
+}

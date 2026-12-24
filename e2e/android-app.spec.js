@@ -1,0 +1,381 @@
+// T-023: Android app (Capacitor). Two kinds of tests:
+//  - Node-only checks of the build tooling (API base URL, SHA-256, OTA bundle + zip, Android project
+//    patch, native fingerprint). They use no page, so no browser starts.
+//  - The app in Edge with Android emulated: the page gets `window.androidBridge` plus Capacitor's own
+//    native-bridge.js (what the Android shell injects), and a fake native side answers plugin calls.
+//    So the real @capacitor/* JS, plugin proxies and the app's native code paths run.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const zlib = require('zlib');
+const { execFileSync, spawnSync } = require('child_process');
+const { test, expect, makeToken } = require('./support/fixtures');
+const { resolveApiUrl, PROD_API_URL, LOCAL_API_URL } = require('../src/apiBase.js');
+const { sha256 } = require('../src/sha256.js');
+const { buildOtaBundle, defaultVersion } = require('../scripts/ota-bundle.js');
+const { readZip, createZip } = require('../scripts/lib/zip.js');
+const { patchGradle, patchManifest, patchGitignore } = require('../scripts/android-patch.js');
+const { fingerprint } = require('../scripts/native-version.js');
+const { syncAndroid } = require('../scripts/cap-sync.js');
+
+const ROOT = path.join(__dirname, '..');
+const SCHEME = 'com.phillipring.portfolio';
+const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `t023-${name}-`));
+const b64url = (buf) => Buffer.from(buf).toString('base64url');
+
+// ---------------------------------------------------------------- tooling (Node only)
+
+test.describe('API base URL', () => {
+  test('native app -> production; localhost -> local; LAN dev -> LAN backend; override wins', () => {
+    expect(resolveApiUrl({ hostname: 'localhost', isNative: true })).toBe(PROD_API_URL);
+    expect(resolveApiUrl({ hostname: 'localhost' })).toBe(LOCAL_API_URL);
+    expect(resolveApiUrl({ hostname: 'localhost', isDev: true })).toBe(LOCAL_API_URL);
+    expect(resolveApiUrl({ hostname: 'phillip-ring.vercel.app' })).toBe(PROD_API_URL);
+    expect(resolveApiUrl({ hostname: '192.168.1.23', isDev: true, isNative: true })).toBe('http://192.168.1.23:3000');
+    expect(resolveApiUrl({ hostname: '10.0.0.7', isDev: true })).toBe('http://10.0.0.7:3000');
+    expect(resolveApiUrl({ hostname: '192.168.1.23', isDev: false })).toBe(PROD_API_URL);
+    expect(resolveApiUrl({ hostname: '8.8.8.8', isDev: true })).toBe(PROD_API_URL);
+    expect(resolveApiUrl({ hostname: 'localhost', isNative: true, override: 'https://preview.example/' })).toBe('https://preview.example');
+  });
+});
+
+test('sha256 matches Node crypto (used for the login challenge on plain-http live reload)', () => {
+  for (const len of [0, 1, 43, 55, 56, 63, 64, 65, 119, 1000]) {
+    const data = crypto.randomBytes(len);
+    expect(Buffer.from(sha256(new Uint8Array(data))).toString('hex')).toBe(crypto.createHash('sha256').update(data).digest('hex'));
+  }
+});
+
+test.describe('OTA bundle', () => {
+  const makeDist = () => {
+    const dist = tmp('dist');
+    fs.writeFileSync(path.join(dist, 'index.html'), '<!doctype html><div id="app"></div>');
+    fs.mkdirSync(path.join(dist, 'js'));
+    fs.writeFileSync(path.join(dist, 'js', 'app.123.js'), 'console.log("hi")'.repeat(200));
+    fs.writeFileSync(path.join(dist, 'favicon.ico'), crypto.randomBytes(300)); // incompressible -> stored
+    fs.writeFileSync(path.join(dist, 'js', 'app.123.js.map'), '{}'); // source map: website only
+    return dist;
+  };
+  const now = new Date('2026-12-06T23:14:55Z');
+
+  test('writes manifest + zip: index.html at the root, sha256 checksum, native version stamped', () => {
+    const dist = makeDist();
+    const manifest = buildOtaBundle({ dist, nativeVersion: { versionCode: 3 }, now });
+    expect(manifest).toMatchObject({ version: '3.20261206.231455', url: '3.20261206.231455.zip', minNativeVersionCode: 3, files: 3 });
+    const zip = fs.readFileSync(path.join(dist, 'ota', manifest.url));
+    expect(manifest.checksum).toBe(crypto.createHash('sha256').update(zip).digest('hex'));
+    expect(JSON.parse(fs.readFileSync(path.join(dist, 'ota', 'manifest.json'), 'utf8'))).toEqual(manifest);
+    const entries = readZip(zip);
+    expect(entries.map((e) => e.name)).toEqual(['favicon.ico', 'index.html', 'js/app.123.js']);
+    expect(entries[2].data.toString()).toBe('console.log("hi")'.repeat(200));
+  });
+
+  test('rebuilding never nests the previous bundle and is byte-for-byte reproducible', () => {
+    const dist = makeDist();
+    const first = buildOtaBundle({ dist, nativeVersion: { versionCode: 1 }, now });
+    const second = buildOtaBundle({ dist, nativeVersion: { versionCode: 1 }, now });
+    expect(second.checksum).toBe(first.checksum);
+    expect(readZip(fs.readFileSync(path.join(dist, 'ota', second.url))).some((e) => e.name.startsWith('ota/'))).toBe(false);
+  });
+
+  test('a standard zip reader accepts the archive', () => {
+    const dist = makeDist();
+    const manifest = buildOtaBundle({ dist, nativeVersion: { versionCode: 1 }, now });
+    const py = spawnSync('python', ['-I', '-c', 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print("\\n".join(z.namelist()))', path.join(dist, 'ota', manifest.url)], { encoding: 'utf8' });
+    test.skip(py.error?.code === 'ENOENT', 'python not installed');
+    expect(py.status, py.stderr).toBe(0);
+    expect(py.stdout.trim().split(/\r?\n/)).toEqual(['favicon.ico', 'index.html', 'js/app.123.js']);
+  });
+
+  test('refuses a dist without index.html, bad versions and backslash paths', () => {
+    expect(() => buildOtaBundle({ dist: tmp('empty'), nativeVersion: { versionCode: 1 } })).toThrow(/index\.html/);
+    expect(() => buildOtaBundle({ dist: makeDist(), version: '1.2', nativeVersion: { versionCode: 1 } })).toThrow(/MAJOR/);
+    expect(() => createZip([{ name: 'js\\app.js', data: Buffer.from('x') }])).toThrow(/bad zip entry/);
+  });
+
+  test('versions sort by native version, then build time', () => {
+    expect(defaultVersion(2, new Date('2026-12-06T00:00:05Z'))).toBe('2.20261206.5');
+    expect(defaultVersion(2, new Date('2026-12-06T09:07:00Z'))).toBe('2.20261206.90700');
+  });
+});
+
+test.describe('Android project', () => {
+  // The project `cap add android` generates comes from this template in @capacitor/cli.
+  // Read with a small ustar reader (system tar differs: Git's GNU tar takes "D:" for a remote host).
+  const template = () => {
+    const dir = tmp('android');
+    const buf = zlib.gunzipSync(fs.readFileSync(path.join(ROOT, 'node_modules/@capacitor/cli/assets/android-template.tar.gz')));
+    for (let p = 0; p + 512 <= buf.length;) {
+      const name = buf.toString('utf8', p, p + 100).replace(/\0.*$/s, '');
+      if (!name) break;
+      const prefix = buf.toString('utf8', p + 345, p + 500).replace(/\0.*$/s, '');
+      const size = parseInt(buf.toString('utf8', p + 124, p + 136).replace(/\0.*$/s, '').trim() || '0', 8);
+      const type = String.fromCharCode(buf[p + 156]);
+      const file = path.join(dir, prefix ? `${prefix}/${name}` : name);
+      if (type === '0' || type === '\0') {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, buf.subarray(p + 512, p + 512 + size));
+      }
+      p += 512 + Math.ceil(size / 512) * 512;
+    }
+    return dir;
+  };
+
+  test('patch: version from native-version.json, optional release signing, login deep link; idempotent', () => {
+    const dir = template();
+    const gradle = fs.readFileSync(path.join(dir, 'app/build.gradle'), 'utf8');
+    const manifest = fs.readFileSync(path.join(dir, 'app/src/main/AndroidManifest.xml'), 'utf8');
+
+    const g = patchGradle(gradle);
+    expect(g).toContain("parse(rootProject.file('../native-version.json'))");
+    expect(g).toContain('versionCode nativeVersion.versionCode as int');
+    expect(g).toContain('versionName nativeVersion.versionName');
+    expect(g).not.toMatch(/versionCode 1\b/);
+    expect(g).toMatch(/signingConfigs \{[\s\S]*keystoreProps\['storeFile'\]/);
+    expect(g).toMatch(/release \{\s*if \(keystorePropsFile\.exists\(\)\) \{ signingConfig signingConfigs\.release \}\s*minifyEnabled/);
+    expect(patchGradle(g)).toBe(g);
+
+    const m = patchManifest(manifest);
+    expect(m).toContain(`<data android:scheme="${SCHEME}" android:host="auth" />`);
+    expect(m).toContain('android.intent.category.BROWSABLE');
+    expect(m.match(/<intent-filter>/g)).toHaveLength(2);
+    expect(patchManifest(m)).toBe(m);
+    // CRLF checkouts patch the same way.
+    expect(patchManifest(manifest.replace(/\n/g, '\r\n'))).toContain(`android:scheme="${SCHEME}"`);
+
+    const ig = patchGitignore(fs.readFileSync(path.join(dir, '.gitignore'), 'utf8'));
+    expect(ig).toMatch(/^keystore\.properties$/m);
+    expect(ig).toMatch(/^\*\.jks$/m);
+    expect(patchGitignore(ig)).toBe(ig);
+  });
+
+  test('native fingerprint: changes with native files, config and plugin versions only', () => {
+    const root = tmp('fp');
+    const write = (f, s) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), s); };
+    const lock = (capVersion, axiosVersion) => JSON.stringify({ packages: {
+      'node_modules/@capacitor/android': { version: capVersion },
+      'node_modules/@capgo/capacitor-updater': { version: '9.0.6' },
+      'node_modules/axios': { version: axiosVersion },
+    } });
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    write('package-lock.json', lock('9.1.0', '1.0.0'));
+    write('capacitor.config.json', '{"appId":"a"}');
+    write('android/.gitignore', 'build/\n');
+    write('android/app/build.gradle', 'versionCode 1\n');
+    const base = fingerprint(root);
+
+    write('android/app/build/outputs/x.apk', 'binary');                 // build output
+    write('android/app/src/main/assets/public/index.html', 'web');      // synced web app
+    write('android/app/src/main/assets/capacitor.config.json', '{}');   // generated by cap sync
+    write('package-lock.json', lock('9.1.0', '2.0.0'));                 // unrelated dependency
+    write('android/app/build.gradle', 'versionCode 1\r\n');             // CRLF checkout
+    expect(fingerprint(root)).toBe(base);
+
+    write('android/app/build.gradle', 'versionCode 1\nminSdk 27\n');
+    const changedNative = fingerprint(root);
+    expect(changedNative).not.toBe(base);
+    write('android/app/build.gradle', 'versionCode 1\n');
+    expect(fingerprint(root)).toBe(base);
+
+    write('capacitor.config.json', '{"appId":"b"}');
+    expect(fingerprint(root)).not.toBe(base);
+    write('capacitor.config.json', '{"appId":"a"}');
+    write('package-lock.json', lock('9.2.0', '1.0.0'));
+    expect(fingerprint(root)).not.toBe(base);
+  });
+
+  test('capacitor.config.json: app id, dist, self-hosted updater without Capgo cloud', () => {
+    const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'capacitor.config.json'), 'utf8'));
+    expect(cfg).toMatchObject({ appId: SCHEME, webDir: 'dist' });
+    const u = cfg.plugins.CapacitorUpdater;
+    expect(u.updateUrl).toBe(`${PROD_API_URL}/api/app/update`);
+    expect(u.channelUrl).toBe(`${PROD_API_URL}/api/app/channel`);
+    expect(u.statsUrl).toBe('');
+    expect(JSON.stringify(cfg)).not.toContain('capgo.app');
+  });
+
+  test('cap sync leaves dist/ota out of the APK and puts it back, even when the sync fails', () => {
+    const root = tmp('capsync');
+    fs.mkdirSync(path.join(root, 'dist', 'ota'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'dist', 'index.html'), '<html></html>');
+    fs.writeFileSync(path.join(root, 'dist', 'ota', 'manifest.json'), '{}');
+    // Stand-in for the Capacitor CLI: records what it would copy, exits with the code in EXIT_CODE.
+    const cli = path.join(root, 'node_modules', '@capacitor', 'cli', 'bin');
+    fs.mkdirSync(cli, { recursive: true });
+    fs.writeFileSync(path.join(cli, 'capacitor'), `const fs = require('fs');
+      fs.writeFileSync('seen.json', JSON.stringify({ args: process.argv.slice(2), files: fs.readdirSync('dist') }));
+      process.exit(Number(process.env.EXIT_CODE || 0));`);
+    const seen = () => JSON.parse(fs.readFileSync(path.join(root, 'seen.json'), 'utf8'));
+
+    expect(syncAndroid({ root, node: process.execPath, stdio: 'ignore' })).toBe(0);
+    expect(seen()).toEqual({ args: ['sync', 'android'], files: ['index.html'] });
+    expect(fs.existsSync(path.join(root, 'dist', 'ota', 'manifest.json'))).toBe(true);
+
+    process.env.EXIT_CODE = '3';
+    try {
+      expect(syncAndroid({ root, node: process.execPath, stdio: 'ignore' })).toBe(3);
+    } finally {
+      delete process.env.EXIT_CODE;
+    }
+    expect(fs.existsSync(path.join(root, 'dist', 'ota', 'manifest.json'))).toBe(true);
+
+    fs.rmSync(path.join(root, 'dist', 'ota'), { recursive: true });
+    expect(syncAndroid({ root, node: process.execPath, stdio: 'ignore' })).toBe(0);
+    expect(seen().files).toEqual(['index.html']);
+  });
+});
+
+// ---------------------------------------------------------------- the app, Android emulated
+
+const BRIDGE = fs.readFileSync(path.join(ROOT, 'node_modules/@capacitor/android/capacitor/src/main/assets/native-bridge.js'), 'utf8');
+
+/** Make the page look like the Android shell. Returns helpers to inspect / drive the fake native side. */
+async function emulateAndroid(page, mockApi, { launchUrl } = {}) {
+  await page.addInitScript(({ launch }) => {
+    const native = { calls: [], listeners: {}, launchUrl: launch };
+    window.__native = native;
+    window.androidBridge = {
+      postMessage(json) {
+        const call = JSON.parse(json);
+        native.calls.push({ pluginId: call.pluginId, methodName: call.methodName, options: call.options });
+        if (call.methodName === 'addListener') {
+          native.listeners[`${call.pluginId}.${call.options.eventName}`] = call.callbackId;
+          return;
+        }
+        let data = {};
+        if (call.pluginId === 'App' && call.methodName === 'getLaunchUrl') data = native.launchUrl ? { url: native.launchUrl } : {};
+        setTimeout(() => window.Capacitor.fromNative({ callbackId: call.callbackId, pluginId: call.pluginId, methodName: call.methodName, success: true, data }), 0);
+      },
+    };
+    const methods = (names, callbacks = []) => [
+      ...names.map((name) => ({ name, rtype: 'promise' })),
+      ...['addListener', ...callbacks].map((name) => ({ name, rtype: 'callback' })),
+      { name: 'removeListener', rtype: 'promise' },
+      { name: 'removeAllListeners', rtype: 'promise' },
+    ];
+    window.Capacitor = {
+      PluginHeaders: [
+        { name: 'App', methods: methods(['getLaunchUrl', 'exitApp', 'getInfo', 'getState', 'minimizeApp']) },
+        { name: 'Browser', methods: methods(['open', 'close']) },
+        { name: 'CapacitorUpdater', methods: methods(['notifyAppReady', 'current', 'download', 'set', 'reload', 'list']) },
+      ],
+    };
+  }, { launch: launchUrl || null });
+  await page.addInitScript({ content: BRIDGE });
+  // The app talks to the production backend when native; serve it from the same fake.
+  await page.route(`${PROD_API_URL}/api/**`, (route) => mockApi.handle(route));
+
+  const calls = (pluginId, methodName) => page.evaluate(([p, m]) => window.__native.calls.filter((c) => c.pluginId === p && (!m || c.methodName === m)), [pluginId, methodName]);
+  const fire = (key, data) => page.evaluate(([k, d]) => {
+    const callbackId = window.__native.listeners[k];
+    if (!callbackId) throw new Error(`no listener for ${k}`);
+    window.Capacitor.fromNative({ callbackId, success: true, data: d, save: true });
+  }, [key, data]);
+  return { calls, fire };
+}
+
+const challengeFor = (verifier) => b64url(crypto.createHash('sha256').update(verifier).digest());
+
+test.describe('in the Android app', () => {
+  test('the app reports the bundle healthy to the OTA updater after it mounts', async ({ page, mockApi }) => {
+    const native = await emulateAndroid(page, mockApi);
+    await page.goto('/login');
+    await expect(page.getByText('Sign in with Google')).toBeVisible();
+    await expect.poll(async () => (await native.calls('CapacitorUpdater', 'notifyAppReady')).length).toBe(1);
+  });
+
+  test('Google login opens the system browser and the deep link logs the user in', async ({ page, mockApi }) => {
+    const native = await emulateAndroid(page, mockApi);
+    const token = mockApi.allow(makeToken({ label: 'app' }));
+    let exchangeBody = null;
+    mockApi.on('POST', '/auth/app/exchange', (route, body) => {
+      exchangeBody = body;
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ token }) });
+    });
+    await page.goto('/login');
+    await expect.poll(async () => (await native.calls('App', 'addListener')).length).toBeGreaterThan(0);
+
+    await page.getByText('Sign in with Google').click();
+    await expect.poll(async () => (await native.calls('Browser', 'open')).length).toBe(1);
+    const [{ options }] = await native.calls('Browser', 'open');
+    const url = new URL(options.url);
+    expect(`${url.origin}${url.pathname}`).toBe(`${PROD_API_URL}/api/auth/google`);
+    expect(url.searchParams.get('client')).toBe('app');
+    const verifier = await page.evaluate(() => localStorage.getItem('nativeLoginVerifier'));
+    expect(verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(url.searchParams.get('challenge')).toBe(challengeFor(verifier));
+    expect(page.url()).toContain('/login'); // the WebView itself never navigates to Google
+
+    await native.fire('App.appUrlOpen', { url: `${SCHEME}://auth?code=the-code` });
+    await expect.poll(() => exchangeBody).toEqual({ code: 'the-code', verifier });
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('token'))).toBe(token);
+    expect((await native.calls('Browser', 'close')).length).toBe(1);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('nativeLoginVerifier'))).toBeNull();
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test('a login deep link that cold-starts the app is handled too', async ({ page, mockApi }) => {
+    const token = mockApi.allow(makeToken({ label: 'cold' }));
+    await page.addInitScript(() => localStorage.setItem('nativeLoginVerifier', 'v'.repeat(43)));
+    mockApi.on('POST', '/auth/app/exchange', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ token }) }));
+    await emulateAndroid(page, mockApi, { launchUrl: `${SCHEME}://auth?code=cold-code` });
+    await page.goto('/login');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('token'))).toBe(token);
+    expect(mockApi.calls('/auth/app/exchange', 'POST')[0].body).toEqual({ code: 'cold-code', verifier: 'v'.repeat(43) });
+  });
+
+  test('other deep links and failed exchanges leave the user logged out', async ({ page, mockApi }) => {
+    const native = await emulateAndroid(page, mockApi);
+    mockApi.on('POST', '/auth/app/exchange', (route) => route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"message":"Invalid or expired code"}' }));
+    await page.goto('/login');
+    await page.getByText('Sign in with Google').click();
+    await expect.poll(async () => (await native.calls('Browser', 'open')).length).toBe(1);
+
+    await native.fire('App.appUrlOpen', { url: 'https://example.com/whatever' });
+    await native.fire('App.appUrlOpen', { url: `${SCHEME}://other?code=x` });
+    await page.waitForTimeout(200);
+    expect(mockApi.calls('/auth/app/exchange', 'POST')).toHaveLength(0);
+
+    // Cancelled consent: the backend sends the app ?error=denied; the browser closes, nothing is exchanged.
+    await native.fire('App.appUrlOpen', { url: `${SCHEME}://auth?error=denied` });
+    await expect.poll(async () => (await native.calls('Browser', 'close')).length).toBe(1);
+    expect(mockApi.calls('/auth/app/exchange', 'POST')).toHaveLength(0);
+
+    await native.fire('App.appUrlOpen', { url: `${SCHEME}://auth?code=bad` });
+    await expect.poll(() => mockApi.calls('/auth/app/exchange', 'POST').length).toBe(1);
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull();
+    await expect(page.getByText('Sign in with Google')).toBeVisible();
+  });
+
+  test('connecting Google Calendar opens the system browser and reloads the status when it closes', async ({ page, mockApi, login }) => {
+    const native = await emulateAndroid(page, mockApi);
+    await login();
+    await page.goto('/settings');
+    const connect = page.getByRole('button', { name: 'Connect Google Calendar' });
+    await expect(connect).toBeVisible();
+    const statusCalls = () => mockApi.calls('/google-calendar/status').length;
+    const before = statusCalls();
+
+    await connect.click();
+    await expect.poll(async () => (await native.calls('Browser', 'open')).length).toBe(1);
+    expect(page.url()).toContain('/settings');
+    mockApi.connectGoogle();
+    await native.fire('Browser.browserFinished', {});
+    await expect.poll(statusCalls).toBeGreaterThan(before);
+    await expect(page.getByTestId('gcal-connected')).toBeVisible();
+  });
+});
+
+test.describe('on the website (unchanged)', () => {
+  test('login still redirects the page to the backend, and no native calls are made', async ({ page, mockApi }) => {
+    await page.route('http://localhost:3000/api/auth/google', (route) => route.fulfill({ status: 200, body: 'google' }));
+    await page.goto('/login');
+    await Promise.all([
+      page.waitForURL('http://localhost:3000/api/auth/google'),
+      page.getByText('Sign in with Google').click(),
+    ]);
+    expect(mockApi.calls('/auth/app/exchange')).toHaveLength(0);
+  });
+});

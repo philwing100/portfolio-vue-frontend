@@ -1,10 +1,15 @@
 // axios.js
 import axios from 'axios';
 import store from './store.js';
-const API_URL =
-  window.location.hostname === "localhost"
-    ? "http://localhost:3000"
-    : "https://portfolio-backend-pi-liart.vercel.app";
+import { resolveApiUrl } from './apiBase.js';
+import { isNative } from './native.js';
+
+const API_URL = resolveApiUrl({
+  hostname: window.location.hostname,
+  isNative: isNative(),
+  isDev: process.env.NODE_ENV === 'development',
+  override: process.env.VUE_APP_API_URL,
+});
 
 const baseURL = API_URL + '/api'; // Define the base URL here
 
