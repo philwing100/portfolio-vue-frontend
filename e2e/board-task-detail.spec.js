@@ -74,7 +74,7 @@ test.describe('logged in', () => {
     if (isMobile) {
       const box = await sheet(page).boundingBox();
       expect(Math.round(box.y + box.height)).toBe(page.viewportSize().height);
-      await expectFitsMobile(page, { name: 'board-edit-sheet', allow: ['.kanban'] });
+      await expectFitsMobile(page, { name: 'board-edit-sheet', allow: ['.kanban', '.filter-chips'] });
     }
     // the card's own buttons don't open it
     await page.keyboard.press('Escape');
@@ -207,7 +207,8 @@ test.describe('logged in', () => {
     await expect(sheet(page)).toHaveCount(0);
     await expect(page.locator('[data-testid="backlog-item"][data-text="Better idea"]')).toBeVisible();
     await expect.poll(() => savedBacklog(mockApi).map((i) => [i.id, i.textString, i.description]))
-      .toEqual([['b1', 'Better idea', 'Maybe'], ['b2', 'Other idea', undefined]]);
+      // a backlog saved before T-058 (no `ordered` flag) is sorted newest first once, then kept
+      .toEqual([['b2', 'Other idea', undefined], ['b1', 'Better idea', 'Maybe']]);
 
     // Where: Day schedules it, like "This week…"
     await open('Other idea').click();

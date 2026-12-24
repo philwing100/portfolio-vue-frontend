@@ -10,9 +10,25 @@ const folderTile = (page, title) => page.locator('.folder-card').filter({ visibl
 const front = (page) => page.locator('.card-front .card-content');
 const progress = (page) => page.locator('.progress-text');
 const ratingButtons = (page) => page.locator('.rating-btn');
-const reviewCalls = (mockApi) => mockApi.requests
-  .filter((r) => r.method === 'POST' && /^\/flashcards\/cards\/[^/]+\/review$/.test(r.path))
-  .map((r) => ({ cardId: r.path.split('/')[3], grade: r.body.grade }));
+// Ratings go through the offline review queue (T-019): POST /flashcards/reviews with one entry per
+// rating, each with its own id; the queue may resend an entry, so count each id once. The legacy
+// per-card endpoint is still counted in case a path uses it.
+const reviewCalls = (mockApi) => {
+  const seen = new Set();
+  const out = [];
+  mockApi.requests.filter((r) => r.method === 'POST').forEach((r) => {
+    if (r.path === '/flashcards/reviews') {
+      ((r.body && r.body.reviews) || []).forEach((e) => {
+        if (seen.has(e.id)) return;
+        seen.add(e.id);
+        out.push({ cardId: e.card_id, grade: e.grade });
+      });
+    } else if (/^\/flashcards\/cards\/[^/]+\/review$/.test(r.path)) {
+      out.push({ cardId: r.path.split('/')[3], grade: r.body.grade });
+    }
+  });
+  return out;
+};
 
 /** Flip the current card and rate it with a key (1-4); returns the card's front text. */
 async function answerWithKey(page, key) {
@@ -115,7 +131,7 @@ test.describe('logged in', () => {
     const set = mockApi.flashcards.addSet({ title: 'Old deck', cards: [{ term: 'a', definition: 'b' }] });
     await page.goto(`/study/set/${set.set_id}`);
     await page.locator('.delete-btn').click();
-    await page.locator('.modal-btn.danger', { hasText: 'Delete' }).click();
+    await page.getByTestId('confirm-ok').click();
     await expect(page).toHaveURL(/\/study$/);
     expect(mockApi.calls(`/flashcards/sets/${set.set_id}`, 'DELETE')).toHaveLength(1);
     await expect(tile(page, 'Old deck')).toHaveCount(0);
@@ -239,7 +255,7 @@ test.describe('logged in', () => {
     await page.goto('/study');
     await page.locator('.add-tile', { hasText: 'New Folder' }).click();
     await page.locator('.modal-content .text-input, .text-input').last().fill('Languages');
-    await page.locator('.modal-btn.primary', { hasText: 'Save' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
     await expect(folderTile(page, 'Languages')).toBeVisible();
     await expect.poll(() => mockApi.flashcards.folders.map((f) => f.title)).toEqual(['Languages']);
     const folderId = mockApi.flashcards.folders[0].folder_id;
@@ -266,7 +282,7 @@ test.describe('logged in', () => {
     await page.goto('/study');
     await folderTile(page, 'Languages').locator('.context-default-trigger').click();
     await folderTile(page, 'Languages').locator('.context-item', { hasText: 'Delete' }).click();
-    await page.locator('.modal-btn.danger', { hasText: 'Delete' }).click();
+    await page.getByTestId('confirm-ok').click();
     await expect(folderTile(page, 'Languages')).toHaveCount(0);
     expect(mockApi.calls(`/flashcards/folders/${folderId}`, 'DELETE')).toHaveLength(1);
     await expect(tile(page, 'Spanish')).toBeVisible(); // its deck moves to the top level

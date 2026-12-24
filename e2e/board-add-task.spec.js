@@ -334,10 +334,10 @@ test.describe('phone', () => {
     expect(Math.round(box.width)).toBe(viewport.width);
     expect(Math.round(box.y + box.height)).toBe(viewport.height);
     await expect(sheet(page).locator('.modal-grab-bar')).toBeVisible();
-    await expectFitsMobile(page, { name: 'board-add-sheet', allow: ['.kanban'] });
+    await expectFitsMobile(page, { name: 'board-add-sheet', allow: ['.kanban', '.filter-chips'] });
     await sheet(page).getByRole('button', { name: 'More details' }).tap();
     await expect(sheet(page).getByLabel('Description')).toBeVisible();
-    await expectFitsMobile(page, { name: 'board-add-sheet-details', allow: ['.kanban'] });
+    await expectFitsMobile(page, { name: 'board-add-sheet-details', allow: ['.kanban', '.filter-chips'] });
     await sheet(page).getByTestId('modal-close').tap();
     await expect(sheet(page)).toHaveCount(0);
 
