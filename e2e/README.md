@@ -53,6 +53,10 @@ data from `e2e/support/long-pages.js` (`seedDevice(page)`: 24 decks, a 40-card d
 `fakeLongStudyApi(mockApi)` for logged-in decks) and checks the end of each page can be scrolled fully into view.
 Add a row to its `ROUTES` table for every new page.
 
+Streaks on a phone (T-030): `e2e/mobile-streaks.spec.js` (mobile only) runs `expectFitsMobile` empty, with five
+habits (one with a long name and a 365-day goal) and in the habit modal (also at half height, as with the
+keyboard open); then adds a habit and ticks it.
+
 Settings on a phone (T-028): `e2e/mobile-settings.spec.js` runs `expectFitsMobile` logged out and logged in (Google
 connected, a recurring rule, the new-rule form open), checks the colour pickers stack and the background reaches the
 bottom, saves a colour and opens the car audio test.

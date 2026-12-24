@@ -17,7 +17,7 @@
             animationDelay: (index * 0.3) + 's',
           }"></div>
         </div>
-        <div class="tick-marks">
+        <div v-if="showTicks" class="tick-marks">
           <span v-for="n in (habit.goal || 1) + 1" :key="n" class="tick"
             :style="{ left: (n / (habit.goal || 1)) * 100 + '%' }">
             |
@@ -53,6 +53,10 @@ export default {
     };
   },
   computed: {
+    // one tick per goal day; past ~30 they run together into a solid band
+    showTicks() {
+      return (this.habit.goal || 1) <= 30;
+    },
     isActiveToday() {
       return isScheduledOn(this.habit);
     },
@@ -231,6 +235,37 @@ export default {
   border-radius: 0.375rem;
   padding: 0.375rem 0.625rem;
   cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .habit-card {
+    flex-wrap: wrap;
+    row-gap: var(--space-3);
+  }
+  .habit-left {
+    width: auto;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .habit-title {
+    overflow-wrap: anywhere;
+  }
+  .habit-right {
+    width: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .habit-bar-container {
+    order: 3;
+    flex: 1 1 100%;
+    margin: 0;
+    height: 2.5rem;
+  }
+  .gear-btn {
+    min-width: var(--tap-target-min);
+    min-height: var(--tap-target-min);
+  }
 }
 
 .gear-btn:hover {

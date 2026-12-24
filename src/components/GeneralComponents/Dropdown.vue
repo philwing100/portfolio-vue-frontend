@@ -121,6 +121,11 @@ export default {
   align-items: center;
 }
 
+@media (max-width: 768px) {
+  .dropdown-button { min-height: var(--tap-target-min); }
+  .dropdown-item { min-height: var(--tap-target-min); box-sizing: border-box; display: flex; align-items: center; }
+}
+
 .dropdown-button:hover {
   background: var(--primaryColor);
 }
