@@ -908,6 +908,20 @@ export default {
   font-size: 0.75rem;
 }
 
+/* T-049: a long title ends in an ellipsis inside its block. The block's own nowrap + ellipsis
+   never reached the nested title, which ran up to 250 px past the block (and the phone screen)
+   and was cut off mid-letter. */
+.event-content { min-width: 0; max-width: 100%; }
+.event-title,
+.event-time {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.event-time { flex-shrink: 0; }
+
 .event--short .event-content,
 .event--medium .event-content {
   flex-direction: row;

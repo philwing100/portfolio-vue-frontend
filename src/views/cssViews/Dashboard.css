@@ -141,3 +141,21 @@
     padding-bottom: 0.75rem;
   }
 }
+
+/* T-049: the date picker's month opens centred under the date (which is centred in the row) and
+   never wider than the screen; it was 18rem from 10% left of the field and ran off a 320 px screen.
+   Its month buttons are 44 px targets. */
+@media (max-width: 768px) {
+  .top-row .date-picker .calendar {
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(18rem, calc(100vw - 1rem));
+    min-width: 0;
+    max-width: none;
+    box-sizing: border-box;
+  }
+  .top-row .date-picker .calendar-nav-btn {
+    min-width: var(--tap-target-min);
+    min-height: var(--tap-target-min);
+  }
+}

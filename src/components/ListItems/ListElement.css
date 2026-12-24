@@ -397,3 +397,24 @@ li:hover {
 .new-list-item svg {
   font-size: 0.875rem;
 }
+
+/* T-049: on a phone the list is as wide as the screen. The fixed 25rem (412 px with padding and
+   border) stuck out of both sides of a 320-375 px screen, cut off by the page. Desktop keeps 25rem. */
+@media (max-width: 768px) {
+  .template-container {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    align-self: stretch;
+    /* the header rows keep their height and the tasks scroll in the rest, so "Add Task" is never
+       below the screen (ListContainer's max-height: 80% ran 16-115 px past a 568 px tall screen) */
+    display: flex;
+    flex-direction: column;
+  }
+  .template-container > * { flex: 0 0 auto; }
+  .template-container > .ListContainer {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+}
