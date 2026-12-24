@@ -186,7 +186,9 @@ test.describe('offline study (T-019)', () => {
 
     await page.goto('/study');
     await deckTile(page, 'Chemistry').click();
+    await expect(page.locator('.progress-text')).toHaveText('1 / 2'); // the session is up before keys are pressed
     await page.keyboard.press('Space');
+    await expect(page.locator('.rating-btn').first()).toBeVisible();
     await page.keyboard.press('3');
     await expect(status(page)).toHaveAttribute('aria-label', '1 review waiting to sync');
     expect(backend.reviews).toHaveLength(1);
@@ -238,7 +240,9 @@ test.describe('offline study (T-019)', () => {
     await page.locator('.set-card').first().click();
     await expect(page.locator('.progress-text')).toHaveText(/^1 \/ \d+$/);
     await page.keyboard.press('Space');
+    await expect(page.locator('.rating-btn').first()).toBeVisible(); // the rating below really happens
     await page.keyboard.press('3');
+    await expect(page.locator('.progress-text')).toHaveText(/^2 \/ \d+$/);
     await expect(status(page)).toHaveCount(0);
     expect(await storedQueue(page)).toEqual([]);
     await page.goto('/study/folder/1');
