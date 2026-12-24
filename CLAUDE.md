@@ -253,6 +253,15 @@ Two views (switch top right, remembered in `board:view`):
   description (**Notes** expands the row), or move onto today / a day of the current week. Stored by `src/backlog.js` as list object `parent_page: 'backlog'`,
   date `2000-01-01` (+ localStorage `backlog`, newer copy wins). Moving to a day that isn't open loads that day
   first (backend when logged in) so nothing is overwritten; on failure the task stays in the backlog.
+- **Search and quick filters (T-059):** `KanbanComponents/BoardFilterBar.vue` under the top row on both views: Search
+  (title + description, any case), chips **Has notes**, **Missed before** (attempts > 0), **Hide done** and a **List**
+  `Dropdown` (Board view only), "N of M tasks" (`role="status"`) and **Clear** when a filter is on; "/" focuses the
+  search box when focus isn't in a text field. Rules and storage in `src/boardFilters.js`; the state is kept per tab in
+  sessionStorage `board:filters` (survives day/view changes and a reload). `KanbanBoard` and `BacklogView` take a
+  `filter` predicate: columns show "matching / total" and "No matching tasks"; the backlog hides rows with `v-show`
+  (order and drag indexes untouched). Filtering never writes data; ◀ ▶ and drag still work on filtered cards.
+  Phones: one row (search button that opens the field, the List menu, chips scrolling sideways). The page is a flex
+  column so the bar's height comes out of the board. Spec: `e2e/board-filters.spec.js`.
 - Board cards are keyed by `itemId`, show the description (3 lines) and missed attempts (↻N), and have a
   **Backlog** button (T-012, `moveItemToBacklog` in the `dayLists` mixin).
 

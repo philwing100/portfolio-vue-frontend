@@ -75,6 +75,10 @@ Undo for deletes (T-034): `e2e/undo-delete.spec.js` (UI, both projects) and `e2e
 unit tests of `src/toast.js` with a fake clock, desktop project only). Toasts are `getByTestId('toast')` inside
 `toast-host`; let one expire with `page.clock.runFor(...)` (default 6 s; hovering or focusing it pauses the timer).
 
+Board filters (T-059): `e2e/board-filters.spec.js`. Node-only unit tests of `src/boardFilters.js` (desktop project), the
+filters on the board and backlog (both projects; `searchFor` opens the phone search button first; hidden backlog rows
+stay in the DOM, so count them with `:visible`), `expectFitsMobile` + axe on the phone bar.
+
 Pomodoro (T-038): `e2e/pomodoro.spec.js`, desktop only (the dashboard hides the timer on phones). It uses
 `page.clock.install` + `pauseAt` + `runFor`, so time moves only when the test says (an unpaused installed clock
 also follows real time, which drifted by seconds on a busy machine); readings after a reload are checked to

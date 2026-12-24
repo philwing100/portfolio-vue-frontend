@@ -9,7 +9,7 @@
     >
       <h2 class="kanban-column-title">
         {{ column.title }}
-        <span class="kanban-count" :data-testid="`kanban-count-${column.key}`">{{ column.cards.length }}</span>
+        <span class="kanban-count" :data-testid="`kanban-count-${column.key}`">{{ filter ? `${column.cards.length} / ${column.total}` : column.cards.length }}</span>
       </h2>
 
       <draggable
@@ -71,7 +71,7 @@
           </article>
         </template>
         <template #footer>
-          <div v-if="!column.cards.length" class="kanban-empty">Drop tasks here</div>
+          <div v-if="!column.cards.length" class="kanban-empty">{{ filter ? 'No matching tasks' : 'Drop tasks here' }}</div>
         </template>
       </draggable>
     </section>
@@ -106,10 +106,12 @@ export default {
     date: { type: String, default: null },  // the day shown (for task history entries, T-012)
     backlogEnabled: { type: Boolean, default: false }, // show "Backlog" on cards (T-012)
     busy: { type: Boolean, default: false },
+    filter: { type: Function, default: null }, // T-059: (card) => show it?; null = show all
   },
   emits: ['update:lists', 'move-to-backlog'],
   computed: {
-    columns() {
+    /** The columns with all their cards (see `columns` for what is shown). */
+    allColumns() {
       const columns = KANBAN_COLUMNS.map((c) => ({ ...c, cards: [] }));
       const byKey = Object.fromEntries(columns.map((c) => [c.key, c]));
       this.lists.forEach((list, listIndex) => {
@@ -127,12 +129,21 @@ export default {
             attempts: Number(item.attempts) || 0,
             color: item.color || list.color || DEFAULT_ITEM_COLOR,
             listTitle: list.title || '',
+            done: !!item.complete, // for the filters (T-059)
             time: [item.scheduledStartTime || item.scheduledTime, item.scheduledEndTime]
               .filter(Boolean).join(' – '),
           });
         });
       });
       return columns;
+    },
+    /** The columns as shown: `cards` = the cards `filter` keeps (T-059), `total` = all of them. */
+    columns() {
+      return this.allColumns.map((column) => ({
+        ...column,
+        total: column.cards.length,
+        cards: this.filter ? column.cards.filter(this.filter) : column.cards,
+      }));
     },
   },
   methods: {
