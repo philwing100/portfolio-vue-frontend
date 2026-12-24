@@ -221,6 +221,11 @@ export default {
   min-width: 0;
 }
 .gcal-check input { flex: 0 0 auto; width: 1rem; height: 1rem; cursor: pointer; }
+/* Phones (T-028): the whole row is the tap target */
+@media (max-width: 768px) {
+  .gcal-check { min-height: var(--tap-target-min); margin: 0; }
+  .gcal-check input { width: 1.25rem; height: 1.25rem; }
+}
 .gcal-calendars { margin: 0.5rem 0 0.25rem 0.25rem; }
 .gcal-subhead { margin: 0.25rem 0; font-weight: 600; font-size: 0.9rem; }
 .gcal-swatch { flex: 0 0 0.75rem; width: 0.75rem; height: 0.75rem; border-radius: 0.2rem; }

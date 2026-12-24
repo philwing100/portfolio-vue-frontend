@@ -49,6 +49,10 @@ data from `e2e/support/long-pages.js` (`seedDevice(page)`: 24 decks, a 40-card d
 `fakeLongStudyApi(mockApi)` for logged-in decks) and checks the end of each page can be scrolled fully into view.
 Add a row to its `ROUTES` table for every new page.
 
+Settings on a phone (T-028): `e2e/mobile-settings.spec.js` runs `expectFitsMobile` logged out and logged in (Google
+connected, a recurring rule, the new-rule form open), checks the colour pickers stack and the background reaches the
+bottom, saves a colour and opens the car audio test.
+
 UI consistency (T-037): `e2e/ui-consistency.spec.js` (both projects) checks that every `BaseButton` of one
 variant and size has the same computed look across pages, and the dialog rules for each modal
 (`expectDialogRules`: role=dialog + name, focus in, Tab trapped, Escape closes and returns focus, backdrop closes

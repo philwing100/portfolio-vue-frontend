@@ -48,4 +48,31 @@ function updateColor(newColor) {
   font-size: 1rem;
   filter: invert(100%);
 }
+
+/* Phones (T-028): full width, and vue-color's tiny fields made tappable and readable */
+@media (max-width: 768px) {
+  .color-picker-root {
+    width: 100%;
+  }
+  .color-picker-label {
+    margin-left: 0;
+  }
+  .color-picker-root :deep(.vc-chrome-picker) {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .color-picker-root :deep(.vc-input-input) {
+    min-height: var(--tap-target-min);
+    min-width: 2.5rem;
+    font-size: 0.875rem;
+    box-sizing: border-box;
+  }
+  .color-picker-root :deep(.vc-input-label) {
+    font-size: 0.75rem;
+  }
+  .color-picker-root :deep(.toggle-btn) {
+    min-width: var(--tap-target-min);
+    min-height: var(--tap-target-min);
+  }
+}
 </style>

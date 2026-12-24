@@ -198,6 +198,11 @@ export default {
 }
 .gcal-export-remove { font-weight: normal; }
 .gcal-export-toggle input, .gcal-export-remove input { margin-top: 0.2rem; flex: none; width: 1rem; height: 1rem; }
+/* Phones (T-028): the whole row is the tap target */
+@media (max-width: 768px) {
+  .gcal-export-toggle, .gcal-export-remove { min-height: var(--tap-target-min); align-items: center; }
+  .gcal-export-toggle input, .gcal-export-remove input { margin-top: 0; width: 1.25rem; height: 1.25rem; }
+}
 .gcal-export-hint { opacity: 0.75; font-size: 0.9rem; margin: 0.35rem 0 0.5rem; }
 .gcal-export-confirm {
   border: 1px solid var(--secondaryColor);

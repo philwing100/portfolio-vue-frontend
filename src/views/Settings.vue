@@ -138,4 +138,25 @@ export default {
   gap: 1rem;
   margin-top: 1.5rem;
 }
+
+/* Phones (T-028): the pickers stack and fill the width; Save / Revert follow right below */
+@media (max-width: 768px) {
+  .settings-root h1 {
+    font-size: 1.5rem;
+    margin: 1rem 1rem 0;
+  }
+  .ColorPickerContainer {
+    flex-direction: column;
+    gap: 1.25rem;
+    margin: 0;
+    padding: 1rem;
+  }
+  .colorpicker {
+    margin: 0;
+    width: 100%;
+  }
+  .button-row {
+    margin: 0 1rem 1.5rem;
+  }
+}
 </style>

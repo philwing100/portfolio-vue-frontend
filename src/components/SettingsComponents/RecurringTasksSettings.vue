@@ -295,6 +295,11 @@ export default {
 }
 .rt-field input[type="color"] { padding: 0.1rem; height: 2.25rem; }
 .rt-check { display: flex; align-items: center; gap: 0.4rem; }
+/* Phones (T-028): the whole row is the tap target */
+@media (max-width: 768px) {
+  .rt-check { min-height: var(--tap-target-min); }
+  .rt-check input { width: 1.25rem; height: 1.25rem; }
+}
 .rt-errors { flex-basis: 100%; margin: 0; padding-left: 1.1rem; color: var(--color-error-text); font-size: 0.85rem; }
 .rt-actions { flex-basis: 100%; display: flex; gap: 0.5rem; }
 .rt-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
