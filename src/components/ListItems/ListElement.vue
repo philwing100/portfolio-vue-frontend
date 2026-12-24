@@ -93,6 +93,7 @@
     <div class="ListContainer">
       <ul class="ListItem">
         <li v-for="(item, index) in currentItems" :key="index" draggable="true" @dragstart="dragStart(index)"
+          :class="{ 'just-added': !!justAddedId && item.itemId === justAddedId }"
           :style="index === selectedItemIndex ? 'border: 3px solid var(--accentColor); border-radius:5px; transition: border-color 0.1s ease;' : 'border: 3px solid transparent;'"
           @dragover="dragOver" @drop="drop(index)">
           <div class="item-container" @click="focusEditable(index);">
@@ -102,7 +103,8 @@
               :checked="item.complete"
               @checkbox-toggled="handleCheckboxToggled(index, $event)"
             />
-            <div class="text-cursor item-text" :class="{ 'completed-text': item.complete }" ref="itemSpan" contenteditable="true"
+            <div class="text-cursor item-text" :class="{ 'completed-text': item.complete, 'is-blank': !item.textString }"
+              data-placeholder="New task" ref="itemSpan" contenteditable="true"
               @keydown.enter="handleEnter(index, $event)" @keydown.backspace="handleBackspace(index, $event)"
               @keydown.up="handleArrowUp(index, $event)" @keydown.down="handleArrowDown(index, $event)"
               @input="saveEditableText(index, $event)" spellcheck="false">
@@ -195,7 +197,8 @@
         </li>
       </ul>
       
-      <button @click="addTaskToEnd" class="add-task-button">Add Task</button>
+      <!-- T-050: quick-add (Enter adds and keeps the field ready; N focuses it) -->
+      <QuickAddTask ref="quickAdd" :shortcut="quickAddShortcut" @add="addQuickTask" />
     </div>
   </div>
 </template>
@@ -217,6 +220,7 @@ import {
 import { mapState } from 'vuex';
 import { debounce } from 'lodash';
 import ContextMenu from '../ContextMenu.vue';
+import QuickAddTask from './QuickAddTask.vue';
 import { upsertRule, loadRules, saveRules, recordCreated, weekdayBit } from '../../recurring.js';
 import { showToast, dismissToast } from '../../toast.js';
 import { DEFAULT_ITEM_COLOR } from '@/theme';
@@ -272,6 +276,8 @@ export default {
       editingListIndex: null,
       pomodoroChannel: null,
       undoToastIds: [], // T-034: this list's "deleted · Undo" toasts still on screen
+      justAddedId: null, // T-050: the quick-added task that is briefly highlighted
+      justAddedTimer: null,
     };
   },
   watch: {
@@ -373,8 +379,11 @@ export default {
     if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
       this.pomodoroChannel = new BroadcastChannel('pomodoro_channel');
     }
+    if (this.quickAddShortcut) document.addEventListener('keydown', this.onQuickAddShortcut);
   },
   unmounted() {
+    document.removeEventListener('keydown', this.onQuickAddShortcut);
+    clearTimeout(this.justAddedTimer);
     this.dropUndoToasts(); // leaving the page lets the deletes stand (T-034)
     if (this.editingIndex !== null) {
       this.saveEditor(this.editingIndex);
@@ -392,8 +401,13 @@ export default {
     TimeInput,
     MinuteInput,
     ContextMenu,
+    QuickAddTask,
   },
   computed: {
+    // T-050: the dashboard's day list owns the page-wide "N" shortcut
+    quickAddShortcut() {
+      return !this.multiplayer && (!this.listName || this.listName === 'Daily List');
+    },
     currentList() {
       return this.lists[this.currentListIndex] || { title: '', items: [] };
     },
@@ -1318,15 +1332,62 @@ export default {
       this.saveList();
       this.closeEditor();
     },
-    addTaskToEnd() {
-      const newIndex = this.currentItems.length;
-      const prevItem = this.currentItems.length > 0 ? this.currentItems[this.currentItems.length - 1] : null;
-      this.currentItems.push(this.createNewItem('', prevItem));
+    // ── T-050 / T-051: quick-add ─────────────────────────────────────────
+    /**
+     * Add a task from the quick-add field: after the last unfinished task (before the completed
+     * ones), with the usual defaults; `startTime`/`endTime`/`minutes` from the parsed text win.
+     * The only blank placeholder row of an otherwise empty list is replaced.
+     */
+    addQuickTask({ text, startTime = null, endTime = null, minutes = null }) {
+      const title = String(text || '').trim();
+      if (!title) return;
+      if (this.editingIndex !== null) this.saveEditor(this.editingIndex);
+      this.closeEditor(); // rows below the new one move: an open editor would point at another task
+
+      const items = this.currentItems;
+      if (!Array.isArray(this.currentList.items)) this.currentList.items = items;
+      const onlyBlank = items.length > 0 && items.every((i) => i && !String(i.textString || '').trim() && !i.complete);
+      if (onlyBlank) items.splice(0, items.length);
+
+      const firstDone = items.findIndex((i) => i && i.complete);
+      const at = firstDone === -1 ? items.length : firstDone;
+      const prev = at > 0 ? items[at - 1] : null;
+      const item = this.createNewItem(title, prev);
+      if (minutes) item.taskTimeEstimate = minutes;
+      if (startTime) {
+        item.scheduledTime = startTime;
+        item.scheduledStartTime = startTime;
+      }
+      if (startTime || minutes || endTime) {
+        const start = item.scheduledStartTime;
+        const end = endTime || this.getTimeAfterMinutes(start, Number(item.taskTimeEstimate) || 30);
+        item.scheduledEndTime = end;
+        item.endingTime = end;
+      }
+      items.splice(at, 0, item);
+      this.emitLists(); // instant: the parent saves locally now and to the backend debounced
+
+      this.justAddedId = item.itemId;
+      clearTimeout(this.justAddedTimer);
+      this.justAddedTimer = setTimeout(() => { this.justAddedId = null; }, 1200);
       this.$nextTick(() => {
-        this.focusEditable(newIndex, 0);
-        this.saveList();
+        const row = this.$refs.itemSpan && this.$refs.itemSpan[at];
+        const li = row && row.closest('li');
+        if (li && li.scrollIntoView) li.scrollIntoView({ block: 'nearest' });
       });
-    }
+    },
+    /** "N" focuses the quick-add field, unless the user is typing somewhere or a dialog is open. */
+    onQuickAddShortcut(event) {
+      if (event.defaultPrevented || event.repeat) return;
+      if (event.key !== 'n' && event.key !== 'N') return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const t = event.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (!this.$refs.quickAdd || !this.$el || !this.$el.isConnected) return;
+      event.preventDefault();
+      this.$refs.quickAdd.focus();
+    },
   }
 };
 </script>
@@ -1552,21 +1613,31 @@ export default {
 }
 .ListItem li:hover .edit-button { display: block; }
 
-.add-task-button {
-  width: 100%;
-  margin-top: 0.5rem;
-  padding: 0.5rem;
-  background-color: var(--primaryColor);
-  color: var(--accentColor);
-  border: 1px solid var(--accentColor);
-  border-radius: 0.25rem;
-  cursor: pointer;
-  font-size: 0.875rem;
-  transition: background-color 0.2s;
+/* T-050: blank rows show a faint hint; a quick-added row flashes once */
+.item-text.is-blank {
+  position: relative;
+  min-width: 4rem;
 }
-
-.add-task-button:hover {
-  background-color: var(--secondaryColor);
+.item-text.is-blank::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0.4;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.ListItem li.just-added {
+  animation: list-item-added 1.2s ease-out;
+  scroll-margin-bottom: 7rem; /* scrolled into view above the sticky quick-add field */
+}
+@keyframes list-item-added {
+  0% { background-color: color-mix(in srgb, var(--color-focus) 35%, transparent); transform: translateY(4px); }
+  15% { transform: none; }
+  100% { background-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ListItem li.just-added { animation: none; }
 }
 
 /* T-012: task metadata */
@@ -1645,7 +1716,6 @@ export default {
 
 /* T-046: on a phone every control in the lists and the task editor is a 44 px target */
 @media (max-width: 768px) {
-  .add-task-button { min-height: var(--tap-target-min); }
   .inline-editor .recurring-btn,
   .inline-editor .delete-btn {
     min-height: var(--tap-target-min);
