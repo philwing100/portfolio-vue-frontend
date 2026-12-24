@@ -43,7 +43,18 @@
             @keydown.enter.self.prevent="openCard(card)"
             @keydown.space.self.prevent="openCard(card)"
           >
-            <div class="kanban-card-text">{{ card.text }}</div>
+            <div class="kanban-card-head">
+              <div class="kanban-card-text">{{ card.text }}</div>
+              <!-- T-057: the card's less common actions (Edit, Move to backlog / today, Delete) -->
+              <ContextMenu
+                v-if="cardMenu(card).length"
+                class="kanban-card-menu"
+                :label="`Actions for '${card.text}'`"
+                :items="cardMenu(card)"
+                data-testid="kanban-card-menu"
+                @select="(entry) => onMenuSelect(card, entry)"
+              />
+            </div>
             <div v-if="card.description" class="kanban-card-description" data-testid="kanban-card-description">{{ card.description }}</div>
             <div class="kanban-card-meta">
               <span class="kanban-list" :style="{ color: card.color }">{{ card.listTitle }}</span>
@@ -51,16 +62,6 @@
               <span v-if="card.time" class="kanban-time">{{ card.time }}</span>
             </div>
             <div class="kanban-card-actions">
-              <button
-                v-if="backlogEnabled && card.itemId"
-                type="button"
-                class="kanban-move kanban-to-backlog"
-                :disabled="busy"
-                :aria-label="`Move '${card.text}' to the backlog`"
-                title="Move to the backlog"
-                data-testid="kanban-to-backlog"
-                @click="$emit('move-to-backlog', card.itemId)"
-              >Backlog</button>
               <button
                 v-if="columnIndex > 0"
                 type="button"
@@ -100,7 +101,9 @@
 <script>
 import draggable from 'vuedraggable';
 import BaseButton from '@/components/GeneralComponents/BaseButton.vue';
+import ContextMenu from '@/components/ContextMenu.vue';
 import { setComplete, touch } from '@/taskMeta.js';
+import { getTodayDate } from '@/date.js';
 import { DEFAULT_ITEM_COLOR } from '@/theme';
 import { rankOf, sortByRank, rankMove } from '@/boardRank.js';
 
@@ -126,18 +129,21 @@ function cardKey(item, listIndex, itemIndex) {
 
 export default {
   name: 'KanbanBoard',
-  components: { draggable, BaseButton },
+  components: { draggable, BaseButton, ContextMenu },
   props: {
     lists: { type: Array, required: true }, // the day's lists (v-model:lists)
     date: { type: String, default: null },  // the day shown (for task history entries, T-012)
-    backlogEnabled: { type: Boolean, default: false }, // show "Backlog" on cards (T-012)
+    backlogEnabled: { type: Boolean, default: false }, // "Move to backlog" in the card menu (T-012, T-057)
+    // T-057 card menu: "Move to today" (on another day; not recurring instances) and "Delete"
+    todayEnabled: { type: Boolean, default: false },
+    deletable: { type: Boolean, default: false },
     busy: { type: Boolean, default: false },
     addEnabled: { type: Boolean, default: false }, // "+ Add task" at the foot of each column (T-055)
     openable: { type: Boolean, default: false },   // a click / Enter on a card emits open(itemId) (T-056)
     highlightId: { type: String, default: null },  // itemId of a just-added card: shown and highlighted
     filter: { type: Function, default: null }, // T-059: (card) => show it?; null = show all
   },
-  emits: ['update:lists', 'move-to-backlog', 'add', 'open'],
+  emits: ['update:lists', 'move-to-backlog', 'move-to-today', 'delete', 'add', 'open'],
   data() {
     return { dragging: false };
   },
@@ -167,6 +173,7 @@ export default {
             attempts: Number(item.attempts) || 0,
             color: item.color || list.color || DEFAULT_ITEM_COLOR,
             listTitle: list.title || '',
+            recurring: !!item.recurringTaskId,
             done: !!item.complete, // for the filters (T-059)
             time: [item.scheduledStartTime || item.scheduledTime, item.scheduledEndTime]
               .filter(Boolean).join(' – '),
@@ -203,9 +210,27 @@ export default {
         }
       }
     },
+    /** The card's "⋯" menu entries (T-057); none for an item without an id (saved before ids existed). */
+    cardMenu(card) {
+      if (!card.itemId) return [];
+      const entries = [];
+      if (this.openable) entries.push({ action: 'edit', label: 'Edit', testid: 'kanban-menu-edit' });
+      if (this.backlogEnabled) entries.push({ action: 'backlog', label: 'Move to backlog', testid: 'kanban-menu-backlog' });
+      if (this.todayEnabled && this.date && this.date !== getTodayDate() && !card.recurring) {
+        entries.push({ action: 'today', label: 'Move to today', testid: 'kanban-menu-today' });
+      }
+      if (this.deletable) entries.push({ action: 'delete', label: 'Delete', testid: 'kanban-menu-delete', danger: true });
+      return entries;
+    },
+    onMenuSelect(card, entry) {
+      if (entry.action === 'edit') this.openCard(card);
+      else if (entry.action === 'backlog') this.$emit('move-to-backlog', card.itemId);
+      else if (entry.action === 'today') this.$emit('move-to-today', card.itemId);
+      else if (entry.action === 'delete') this.$emit('delete', card.itemId);
+    },
     /** A click on the card body (not its buttons, not the end of a drag) opens the task. */
     onCardClick(card, event) {
-      if (this.dragging || (event.target.closest && event.target.closest('button, a, input, select, textarea'))) return;
+      if (this.dragging || (event.target.closest && event.target.closest('button, a, input, select, textarea, .context-menu-wrapper'))) return;
       this.openCard(card);
     },
     openCard(card) {
@@ -332,7 +357,43 @@ export default {
   text-decoration: line-through;
   opacity: 0.7;
 }
-.kanban-card-text { font-size: 0.95rem; word-break: break-word; }
+.kanban-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+.kanban-card-text { flex: 1; min-width: 0; font-size: 0.95rem; word-break: break-word; }
+/* T-057: the card's "⋯" menu, top right */
+.kanban-card-menu { flex-shrink: 0; margin: -0.2rem -0.3rem 0 0; }
+.kanban-card-menu :deep(.context-default-trigger) {
+  min-width: 2rem;
+  min-height: 1.75rem;
+  background: transparent;
+  font-size: 1rem;
+  line-height: 1;
+  opacity: 0.85;
+}
+.kanban-card-menu :deep(.context-default-trigger:hover),
+.kanban-card-menu :deep(.context-default-trigger[aria-expanded="true"]) {
+  background-color: var(--primaryColor);
+  opacity: 1;
+}
+.kanban-card-menu :deep(.context-default-trigger:focus-visible) {
+  outline: 0.125rem solid var(--color-focus);
+  outline-offset: 0;
+  opacity: 1;
+}
+.kanban-card-menu :deep(.context-menu) {
+  min-width: 10rem;
+  cursor: default;
+  background: var(--primaryColor);
+  border: 1px solid var(--secondaryColor);
+  border-radius: var(--radius-md);
+  box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.45);
+}
+.kanban-card-menu :deep(.context-item:hover),
+.kanban-card-menu :deep(.context-item:focus-visible) { background: var(--secondaryColor); }
+.kanban-card-menu :deep(.context-item) { white-space: nowrap; }
 .kanban-card-description {
   margin-top: 0.2rem;
   font-size: 0.78rem;
@@ -373,7 +434,6 @@ export default {
 }
 .kanban .kanban-move:hover:not(:disabled) { background-color: var(--primaryColor); }
 .kanban .kanban-move:disabled { opacity: 0.5; cursor: default; }
-.kanban .kanban-to-backlog { margin-right: auto; }
 .kanban-ghost { opacity: 0.4; }
 .kanban .kanban-add {
   width: 100%;
@@ -416,6 +476,15 @@ export default {
     min-width: 2.75rem;
     min-height: 2.5rem;
     font-size: 0.9rem;
+  }
+  .kanban-card-menu :deep(.context-default-trigger) {
+    min-width: 2.75rem;
+    min-height: 2.5rem;
+    font-size: 1.15rem;
+  }
+  .kanban-card-menu :deep(.context-item) {
+    min-height: var(--tap-target-min);
+    font-size: 0.95rem;
   }
 }
 </style>

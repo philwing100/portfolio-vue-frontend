@@ -106,6 +106,14 @@
       </template>
 
       <template v-if="editing" #footer>
+        <BaseButton
+          variant="danger"
+          class="task-sheet-btn task-sheet-delete"
+          :disabled="!!saving"
+          :aria-label="`Delete '${task.text}'`"
+          data-testid="task-sheet-delete"
+          @click="$emit('delete', { kind: task.kind, id: task.id })"
+        ><font-awesome-icon icon="trash" aria-hidden="true" /><span class="task-sheet-delete-label">Delete</span></BaseButton>
         <BaseButton variant="secondary" class="task-sheet-btn" data-testid="task-sheet-cancel" @click="$emit('close')">Cancel</BaseButton>
         <BaseButton
           variant="primary"
@@ -187,7 +195,7 @@ export default {
     // estimate, meta, repeats }; the status and day come from `defaults`
     task: { type: Object, default: null },
   },
-  emits: ['close'],
+  emits: ['close', 'delete'], // delete (T-057, edit mode): { kind, id }; Board.vue deletes (Undo) or asks (backlog)
   data() {
     sheetCount += 1;
     return {
@@ -444,6 +452,8 @@ export default {
   border: 1px solid var(--color-danger);
   font-size: var(--font-size-sm);
 }
+/* T-057: Delete sits at the left of the footer, away from Save */
+.task-sheet-delete { margin-right: auto; gap: var(--space-2); }
 .task-sheet-added {
   margin: 0;
   display: flex;
@@ -474,5 +484,15 @@ export default {
   .task-sheet-list :deep(.dropdown-button) { width: 100%; }
   .task-sheet-list { width: 100%; }
   .task-sheet-btn { flex: 1; }
+  /* phones: Delete is a trash icon, so Cancel / Save keep their width */
+  .task-sheet-btn.task-sheet-delete { flex: 0 0 auto; min-width: var(--tap-target-min); }
+  .task-sheet-delete-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 }
 </style>

@@ -232,7 +232,8 @@ test.describe('logged in', () => {
     expect(saved(mockApi, TODAY, 'Fix bug')).not.toHaveProperty('completedAt');
 
     // today is not a past day: moving to the backlog doesn't count an attempt
-    await card(page, 'Write report').getByTestId('kanban-to-backlog').click();
+    await card(page, 'Write report').getByRole('button', { name: "Actions for 'Write report'" }).click(); // card menu (T-057)
+    await card(page, 'Write report').getByTestId('kanban-menu-backlog').click();
     await expect(page.getByTestId('board-notice')).toContainText("Moved 'Write report' to the backlog");
     await expect(card(page, 'Write report')).toHaveCount(0);
     await expect.poll(() => savedBacklog(mockApi).map((i) => i.id), { timeout: 6000 }).toEqual(['wr']);

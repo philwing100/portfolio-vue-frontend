@@ -252,7 +252,7 @@ blank, `loading` while saving. Closing with something typed asks "Discard this t
   `(task, { another }) => Promise<{ message, undo }>`; `task` = `{ text, where, date, status, listTitle,
   description, startTime, estimate }`. Throw an Error with `userMessage` to show it in the sheet: the
   sheet stays open with what was typed)
-- **Emits:** `close`
+- **Emits:** `close`, `delete` (edit mode, T-057)
 - `Board.vue` does the saving (`newDayTask` in `src/backlog.js`), the toast and the Undo.
 - **Edit mode (T-056):** pass `task` = `{ kind: 'day' | 'backlog', id, text, description, listTitle, startTime,
   endTime, estimate, meta, repeats }` (status and day come from `defaults`). Header "Edit task", footer
@@ -261,6 +261,9 @@ blank, `loading` while saving. Closing with something typed asks "Discard this t
   for recurring instances. A day task has no Where; a backlog task has Task, Description and Where (Day
   shows only the Day picker: it is scheduled like "This week…"). `save` gets the values plus `kind`
   and `id`. Closing (×, Escape, backdrop) with unsaved changes asks "Discard changes?"; Cancel just closes.
+- **Delete (T-057, edit mode):** a `BaseButton variant="danger"` at the left of the footer (a trash icon on
+  phones) emits `delete` with `{ kind, id }`. `Board.vue` closes the sheet and deletes a day task at once
+  with "Task deleted · Undo"; a backlog task still goes through its `ConfirmDialog`.
 
 ## Root-level Components
 
@@ -272,10 +275,16 @@ Dropdown context menu attached to a trigger.
   @select="handleSelect"
 />
 ```
-- **Props:** `modelValue` (Boolean visibility), `items` (Array `[{ label }]`)
+- **Props:** `modelValue` (Boolean visibility), `items` (Array `[{ label, testid?, danger? }]`: `testid` →
+  the item's `data-testid`, `danger` → red text, e.g. Delete)
 - **Emits:** `update:modelValue`, `select` (item object)
 - **Slots:** `trigger` (defaults to "⋯" button), default (extra items)
 - **`label`:** accessible name + tooltip of the default "⋯" trigger (default `'More actions'`; e.g. `Actions for Spanish`). The trigger has `aria-haspopup`/`aria-expanded`; Escape inside the menu closes it.
+- **Keyboard (T-057):** opened with Enter/Space, focus goes to the first item; ↑ ↓ (wrapping), Home and End move
+  between items; Escape (on the trigger or in the menu) closes it and puts focus back on the trigger; picking an
+  item puts focus on the trigger before `select` is emitted (so a dialog it opens returns focus there).
+- **Placement (T-057):** it opens upwards when it would be cut off below by its scrolling parent or the screen
+  (e.g. the last card of a board column).
 - **Note:** Add `@click.stop` on the wrapper if inside a clickable parent.
 
 ---
