@@ -53,6 +53,10 @@ data from `e2e/support/long-pages.js` (`seedDevice(page)`: 24 decks, a 40-card d
 `fakeLongStudyApi(mockApi)` for logged-in decks) and checks the end of each page can be scrolled fully into view.
 Add a row to its `ROUTES` table for every new page.
 
+Dashboard Day view on a phone (T-046): `e2e/mobile-day-view.spec.js` (mobile only) runs `expectFitsMobile` on the
+lists, with a task's editor open and with the list menu open; long names wrap between words; a tick by touch is saved.
+It uses `page.clock.install`, not `setFixedTime`: the list save is a lodash debounce, which never fires on a frozen clock.
+
 Streaks on a phone (T-030): `e2e/mobile-streaks.spec.js` (mobile only) runs `expectFitsMobile` empty, with five
 habits (one with a long name and a 365-day goal) and in the habit modal (also at half height, as with the
 keyboard open); then adds a habit and ticks it.

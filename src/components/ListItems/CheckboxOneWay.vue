@@ -96,6 +96,38 @@ export default {
   color: var(--accentColor);
 }
 
+/* T-046: on a phone the button is a 44 px target; the box drawn inside it stays small */
+@media (max-width: 768px) {
+  .pretty-button {
+    position: relative;
+    width: var(--tap-target-min);
+    height: var(--tap-target-min);
+    background-color: transparent;
+    border: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .pretty-button::before {
+    content: '';
+    position: absolute;
+    inset: calc((var(--tap-target-min) - 1.75rem) / 2);
+    box-sizing: border-box;
+    background-color: var(--secondaryColor);
+    border: 0.125rem solid var(--primaryColor);
+    border-radius: 0.3125rem;
+    transition: background-color 0.3s, border-color 0.3s;
+  }
+  .pretty-button:hover {
+    background-color: transparent;
+  }
+  .pretty-button:hover::before {
+    background-color: var(--primaryColor);
+    border-color: var(--accentColor);
+  }
+  .button-label {
+    position: relative;
+  }
+}
+
 .pretty-button:hover .button-label {
   color: var(--accentColor);
 }

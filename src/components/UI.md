@@ -273,6 +273,7 @@ One-way checkbox (cannot uncheck once checked).
 ```
 - **Props:** `checked` (Boolean), `label` (String, accessible name, default `'Done'`; the list passes `Done: <task>`)
 - **Emits:** `checkbox-toggled`
+- On phones (up to 768 px) the button is a 44 px target with the 28 px box drawn inside it (T-046).
 - `role="checkbox"` + `aria-checked`; Enter/Space toggle it once (native button behaviour).
 
 ---

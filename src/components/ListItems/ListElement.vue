@@ -1642,4 +1642,20 @@ export default {
   color: var(--accentColor);
   opacity: 0.75;
 }
+
+/* T-046: on a phone every control in the lists and the task editor is a 44 px target */
+@media (max-width: 768px) {
+  .add-task-button { min-height: var(--tap-target-min); }
+  .inline-editor .recurring-btn,
+  .inline-editor .delete-btn {
+    min-height: var(--tap-target-min);
+    min-width: var(--tap-target-min);
+  }
+  .inline-editor :deep(.time-input),
+  .inline-editor :deep(.minute-input-field) {
+    min-height: var(--tap-target-min);
+    box-sizing: border-box;
+  }
+  .editor-meta { font-size: 0.75rem; }
+}
 </style>
