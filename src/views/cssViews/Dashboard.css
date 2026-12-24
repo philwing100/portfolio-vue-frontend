@@ -106,11 +106,12 @@
 }
 
 @media (max-width: 768px) {
-  /* On phones the switch sits in the empty right side of the menu bar */
+  /* On phones the switch sits in the empty right side of the menu bar, left of the command menu's
+     search button (T-053) */
   .view-switch {
     position: fixed;
     top: 0.5rem;
-    right: 0.5rem;
+    right: 3.25rem;
     z-index: 3;
     background-color: var(--primaryColor);
   }

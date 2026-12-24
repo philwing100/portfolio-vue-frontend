@@ -33,6 +33,7 @@ import {
   localEditCopy, reconcileDay, applyReconcile, saveDay, waitForSave, markVerified, setLoadPending,
   subscribeDaySync, noteFailure, recount, flushUnsynced, retryDelay, isUnsynced,
 } from '../daySync.js';
+import { registerDayPage, unregisterDayPage } from '../openDayPages.js';
 
 // (re-exported: backlog.js, googleCalendarExport.js and older code import them from here)
 export { DASHBOARD_LIST_STORAGE_PREFIX, dayStorageKey, readStoredDay, normalizeLists, buildListObject };
@@ -466,12 +467,14 @@ export default {
       },
     });
     this.dayLoad = this.loadDateState(this.currentDate);
+    registerDayPage(this); // the command menu adds tasks for the open day here (T-053)
   },
   // `unmounted`, not `beforeUnmount`: child components (ListElement) send their last
   // (debounced) edit while they unmount, which is after the parent's beforeUnmount. Save it,
   // then send pending backend saves now instead of dropping them.
   unmounted() {
     this.dayListsUnmounted = true;
+    unregisterDayPage(this);
     if (this.unsubscribeDaySync) this.unsubscribeDaySync();
     if (this.currentDate) this.persistDateState(this.currentDate);
     this.flushBackendSaves();

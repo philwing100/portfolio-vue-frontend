@@ -40,6 +40,18 @@ import {
   faUbuntu,
   faVuejs,
 } from '@fortawesome/free-brands-svg-icons';
+// T-053: the command menu's commands
+import {
+  faBookOpen,
+  faCalendar,
+  faCalendarDay,
+  faCalendarWeek,
+  faChartLine,
+  faFire,
+  faHouse,
+  faTableColumns,
+  faUser,
+} from '@fortawesome/free-solid-svg-icons';
 
 // svg-core injects its small stylesheet (sizing of .svg-inline--fa) itself; keep that default.
 config.autoAddCss = true;
@@ -77,5 +89,8 @@ library.add(
   faUbuntu,
   faVuejs,
 );
+
+// T-053: the command menu's commands
+library.add(faBookOpen, faCalendar, faCalendarDay, faCalendarWeek, faChartLine, faFire, faHouse, faTableColumns, faUser);
 
 export { FontAwesomeIcon };

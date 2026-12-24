@@ -203,7 +203,8 @@ dismissToast(id);               // e.g. when the undo stops making sense (day ch
 - At most 3 toasts; a new one replaces the oldest. In memory only (gone after a reload).
 - Accessible: one `role="status"` / `aria-live="polite"` region; the action and × buttons are real
   buttons (Tab reaches them); Escape closes the newest toast; hovering or focusing a toast pauses
-  its timer; Ctrl/Cmd+Z runs the newest toast's action unless focus is in a text field.
+  its timer; Ctrl/Cmd+Z runs the newest toast's action unless focus is in a text field (only an
+  action labelled **Undo**, T-053: the command menu's "View" isn't run by it).
 - Theme colours (`--secondaryColor` background, `--accentColor` text). On phones it spans the width
   above the bottom safe area with 44 px buttons; around the toasts taps go through to the page.
 - Also exported: `dismissNewestToast`, `triggerToastAction`, `pauseToast`/`resumeToast`,
@@ -212,6 +213,27 @@ dismissToast(id);               // e.g. when the undo stops making sense (day ch
 - Used for undoing deletes of tasks / lists (`ListElement.vue`) and recurring rules
   (`RecurringTasksSettings.vue`). Deletes that cascade on the backend (backlog tasks, decks,
   folders, habits) keep their confirm dialogs.
+
+### `CommandMenu.vue` (T-053)
+The Ctrl/Cmd+K command menu, mounted once in `App.vue` (no props). On phones it also renders the
+search button at the right end of the 52 px top bar (`data-testid="command-menu-open"`; the
+Dashboard's view switch sits left of it).
+- Built on `GenericModal` (`placement="sheet"`: a full-width bottom sheet on phones, a 40rem panel
+  near the top on desktop). Ctrl/Cmd+K toggles it from anywhere (also while typing in a field); it
+  doesn't open while another `aria-modal` dialog is open. Escape / × close it, focus goes back.
+- The input is a `role="combobox"` with `aria-activedescendant` over a `role="listbox"` of options
+  grouped by `role="group"`; ↑/↓ wrap, Enter runs the highlighted option, hover + click work too.
+- While typing, the first option is **Add task: <text>** with chips for the day and the time /
+  duration: `parseTaskLine` (`src/commandParse.js`: today / tomorrow / weekday names, "next fri",
+  plus `parseQuickAdd`). Enter makes the item with `newDayTask` and adds it with `addTaskToDay`
+  (`src/commandMenu.js`): into the open page's lists if a Dashboard/Board has that day open
+  (`src/openDayPages.js`, registered by the `dayLists` mixin), else `appendItemToDay`. Then a toast
+  "Added '<task>' to Thu 10 Dec · View" (View opens `/?date=<day>&view=day`). If the day can't be
+  loaded or saved, the menu stays open with an error and the text.
+- The commands (`COMMANDS` in `src/commandMenu.js`): go to each page, Dashboard Today / Day / Week /
+  Month view (`/?date=today` / `/?view=week`, read by `Dashboard.vue` and then removed from the
+  URL), New recurring task (`/settings?new=recurring` opens the form in `RecurringTasksSettings`).
+- Spec: `e2e/command-menu.spec.js`.
 
 ### `SyncStatus.vue`
 The shared sync status pill (T-019 look; shared since T-039): rounded, theme colours, orange border for offline/waiting, green for synced, a spinning ↻ for syncing, an optional retry button. Hidden when `mode` is null. Full text in `aria-label` (`role="status"`, polite); on screens ≤ 36rem `shortMessage` shows instead. Wrapped by `StudySyncStatus` (flashcards) and `DaySyncStatus` (dashboard days); build new sync indicators on it.

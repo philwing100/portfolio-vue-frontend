@@ -94,11 +94,12 @@ export default {
         dismissNewestToast();
         return;
       }
-      // Ctrl/Cmd+Z runs the newest toast's action (Undo), except while typing
+      // Ctrl/Cmd+Z runs the newest toast's Undo, except while typing (another action, such as the
+      // command menu's "View", is never run by it, T-053)
       const isUndoKey = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey
         && (event.key === 'z' || event.key === 'Z');
       if (isUndoKey && !isEditable(event.target)) {
-        const newest = [...this.toasts].reverse().find((t) => t.actionLabel);
+        const newest = [...this.toasts].reverse().find((t) => t.actionLabel === 'Undo');
         if (newest) {
           event.preventDefault();
           triggerToastAction(newest.id);
