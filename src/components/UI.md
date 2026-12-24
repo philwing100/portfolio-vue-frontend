@@ -129,6 +129,8 @@ filled) and a 40 px ghost close button (`aria-label="Close"`, `data-testid="moda
   On open focus moves to the first focusable element in the dialog (else the dialog); Tab and
   Shift+Tab wrap inside; on close focus returns to the element that opened it. Only the newest dialog
   reacts to Escape, and the event stops there (toasts and the sidebar don't also react).
+  Escape closes even if a widget inside called `preventDefault` (the `vue-color` pickers do on every key);
+  a widget that needs Escape for itself must `stopPropagation`.
 - The keyboard/focus part is `src/dialog.js` (`createDialog({ onEscape })` → `open(el)`, `onKeydown`,
   `close()`); the calendar `Drawer.vue` uses it directly for its side sheet. Build any new overlay on
   `GenericModal` or `createDialog`.
