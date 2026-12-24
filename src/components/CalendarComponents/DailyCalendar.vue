@@ -95,6 +95,7 @@
         :event="activeEvent"
         :eventPosition="eventCardPosition"
         :list="activeList"
+        :isNew="activeEventIndex === null"
         @close="closeEventCard"
         @save="saveEvent"
         @update-list-color="handleUpdateListColor"
@@ -106,7 +107,7 @@
 <script>
 import { getTodayDate } from '../../date.js';
 import EventCard from './EventCard.vue';
-import { cleanDescription } from '../../taskMeta.js';
+import { cleanDescription, newItemMeta } from '../../taskMeta.js';
 import { layoutLanes } from './calendarItems.js';
 import { googleBlockStyle } from './googleCalendarItems.js';
 import { DEFAULT_ITEM_COLOR } from '@/theme';
@@ -598,16 +599,20 @@ export default {
     },
     handleEmptySpaceClick(e) {
       if (e.target.classList.contains('calendar-container') && this.mouseDownOnEmptySpace) {
-        const rect = this.$refs.calendarContainer.getBoundingClientRect();
+        const container = this.$refs.calendarContainer;
+        const rect = container.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
-        const hour = Math.floor(y / 60);
-        const minute = Math.floor((y % 60) / 1);
-        const formattedHour = hour % 12 === 0 ? 12 : hour % 12;
-        const timeString = `${formattedHour}:${minute.toString().padStart(2, '0')}${hour >= 12 ? 'pm' : 'am'}`;
-        const startMin = this.timeStringToMinutes(timeString);
+        // T-052: the time under the pointer counts the scrolled-away hours (the day opens scrolled
+        // to the current hour) and snaps down to the quarter hour, like a calendar's slots.
+        const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        const pxPerMinute = (3.75 * rootPx) / 60; // an hour is 3.75rem (calculateTopPosition)
+        const minuteOfDay = (y + (container.scrollTop || 0)) / pxPerMinute;
+        const startMin = Math.min(23 * 60 + 45, Math.max(0, Math.floor(minuteOfDay / 15) * 15));
+        const timeString = this.minutesToTimeString(startMin);
         const endMin = startMin + 60;
         this.activeEvent = {
+          ...newItemMeta('manual'),
           title: '',
           startTime: timeString,
           endTime: '',
@@ -633,7 +638,8 @@ export default {
       }
     },
     setEventCardPosition(clickX, clickY, containerRect) {
-      const cardWidth = 360;
+      // the card is min(360px, container − 1rem) wide (EventCard.vue, T-052)
+      const cardWidth = Math.min(360, containerRect.width - 16);
       const cardHeight = 220;
       const cardShift = 32;
 
@@ -732,7 +738,7 @@ export default {
           updatedLists[targetIndex].items = [];
         }
 
-        updatedLists[targetIndex].items.push({ ...normalized, source: 'manual' });
+        updatedLists[targetIndex].items.push({ ...newItemMeta('manual'), ...normalized });
       }
       
       this.$emit('update:lists', updatedLists);

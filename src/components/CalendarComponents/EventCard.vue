@@ -1,20 +1,27 @@
 <template>
+  <!-- T-052: Enter in the title saves, Ctrl/Cmd+Enter in the description saves, Escape cancels -->
   <div
     class="event-card"
     :style="cardPositionStyle"
+    data-testid="event-card"
+    @keydown.esc="onEscape"
   >
     <div class="event-card-header">
       <TextField
         ref="titleInput"
         v-model="localEvent.textString"
         placeholder="Add title"
+        aria-label="Task title"
         class="event-title"
-        autofocus
+        :class="{ invalid: !!titleError }"
+        data-testid="event-title"
+        @keydown.enter.prevent="saveEvent"
       />
       <BaseButton variant="ghost" class="close-btn" aria-label="Close" @click="$emit('close')">
         <font-awesome-icon icon="xmark" aria-hidden="true" />
       </BaseButton>
     </div>
+    <p v-if="titleError" class="event-title-error" role="alert" data-testid="event-title-error">{{ titleError }}</p>
     <div class="event-card-body">
       <div class="event-time-row">
         <div class="time-input-group">
@@ -42,6 +49,8 @@
           maxlength="4000"
           placeholder="Notes, links, steps…"
           data-testid="event-description"
+          @keydown.enter.ctrl.prevent="saveEvent"
+          @keydown.enter.meta.prevent="saveEvent"
         ></textarea>
       </label>
       <div v-if="localEvent.attempts" class="event-meta" data-testid="event-attempts">Missed {{ localEvent.attempts }}×</div>
@@ -87,10 +96,16 @@ export default {
         endingTime: '',
         color: DEFAULT_ITEM_COLOR,
       }),
+    },
+    // the list the task belongs to (title/colour for the settings drawer)
     list: {
       type: Object,
       default: () => null,
     },
+    // T-052: a task being created (not yet in a list): it needs a title before it's saved
+    isNew: {
+      type: Boolean,
+      default: false,
     },
     eventPosition: {
       type: Object,
@@ -102,6 +117,7 @@ export default {
     return {
       localEvent: { ...this.event },
       drawerOpen: false,
+      titleError: '',
     };
   },
   computed: {
@@ -118,7 +134,11 @@ export default {
     },
     
   },
+  emits: ['close', 'save', 'update-list-color'],
   watch: {
+    'localEvent.textString'(value) {
+      if (this.titleError && String(value || '').trim()) this.titleError = '';
+    },
     event: {
       handler(newVal) {
         this.localEvent = { ...newVal };
@@ -127,15 +147,30 @@ export default {
     },
   },
   mounted() {
-    this.$nextTick(() => {
-      if (this.$refs.titleInput && this.$refs.titleInput.$el.querySelector('input')) {
-        this.$refs.titleInput.$el.querySelector('input').focus();
-      }
-    });
+    this.$nextTick(() => this.focusTitle());
   },
   methods: {
+    titleInputEl() {
+      const field = this.$refs.titleInput;
+      return field && field.$el ? field.$el.querySelector('input') : null;
+    },
+    focusTitle() {
+      const input = this.titleInputEl();
+      if (input) input.focus();
+    },
+    onEscape(event) {
+      if (this.drawerOpen) return; // the settings drawer (a dialog) closes itself first
+      event.preventDefault();
+      event.stopPropagation(); // the toasts and the sidebar don't also react
+      this.$emit('close');
+    },
     saveEvent() {
-      this.$emit('save', { ...this.localEvent });
+      if (this.isNew && !String(this.localEvent.textString || '').trim()) {
+        this.titleError = 'Add a title';
+        this.focusTitle();
+        return;
+      }
+      this.$emit('save', { ...this.localEvent, textString: String(this.localEvent.textString || '').trim() });
     },
     toggleDrawer() {
       this.drawerOpen = !this.drawerOpen;
@@ -150,8 +185,9 @@ export default {
 
 <style scoped>
 .event-card {
-  min-width: 320px;
-  max-width: 400px;
+  /* T-052: fits a phone-width calendar (DailyCalendar positions it with the same width) */
+  box-sizing: border-box;
+  width: min(360px, calc(100% - 1rem));
   background: var(--primaryColor);
   border-radius: 0.75rem;
   box-shadow: 0 4px 24px rgba(0,0,0,0.15);
@@ -159,6 +195,31 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  transform-origin: top center;
+  animation: event-card-in 0.14s ease-out;
+}
+
+@keyframes event-card-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .event-card { animation: none; }
+}
+
+@media (max-width: 480px) {
+  .event-card { padding: var(--space-4); }
+}
+
+.event-title.invalid :deep(.text-input) {
+  border-color: var(--color-error-text);
+}
+
+.event-title-error {
+  margin: -0.5rem 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-error-text);
 }
 
 .event-card-header {
