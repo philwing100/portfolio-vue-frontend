@@ -1,7 +1,7 @@
 <template>
     <div class="text-field-container">
-        <label v-if="label" class="input-label">{{ label }}</label>
-        <input type="text" :value="modelValue" @input="updateValue" :maxlength="maxLength" class="text-input"
+        <label v-if="label" class="input-label" :for="inputId">{{ label }}</label>
+        <input :id="inputId" type="text" :value="modelValue" @input="updateValue" :maxlength="maxLength" class="text-input"
             autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" />
 
         <p v-if="maxLength" class="character-count">
@@ -11,7 +11,12 @@
 </template>
 
 <script>
+let fieldCount = 0; // unique ids tie the <label> to the input (T-041)
+
 export default {
+    data() {
+        return { inputId: `text-field-${++fieldCount}` };
+    },
     props: {
         modelValue: {
             type: String,

@@ -43,15 +43,21 @@
 
 
     </div>
-    <div class="scroll-indicator" v-if="showIndicator">
+    <!-- T-041: the section boxes work from the keyboard too (Tab, then Enter or Space). -->
+    <nav class="scroll-indicator" v-if="showIndicator" aria-label="About Me sections">
       <div class="button-container" v-for="(section, index) in sections" :key="index"
-        @click="scrollToSection(index); activeSection = index">
+        role="button" tabindex="0" :aria-label="`Go to ${section.title}`"
+        :aria-current="activeSection === index ? 'true' : null"
+        data-testid="about-section-button"
+        @click="goToSection(index)"
+        @keydown.enter.prevent="goToSection(index)"
+        @keydown.space.prevent="goToSection(index)">
         <div>
           <div :style="activeSection === 0 ? { color: 'white' } : {}" class="pageButtons">{{ section.title }} </div>
         </div>
         <div class="box"></div>
       </div>
-    </div>
+    </nav>
   </div>
 </template>
 
@@ -112,6 +118,10 @@ export default {
         if (section && section.offsetTop <= probe) current = index;
       });
       this.activeSection = current;
+    },
+    goToSection(index) {
+      this.scrollToSection(index);
+      this.activeSection = index;
     },
     scrollToSection(index) {
       const section = this.$refs[`section-${index}`][0];
@@ -268,7 +278,14 @@ export default {
   padding-right: 100%;
 }
 
-.button-container:hover .pageButtons {
+/* Plain outline for keyboard focus; T-037 can swap the colour for its focus token. */
+.button-container:focus-visible {
+  outline: 3px solid var(--accentColor, #68ccca);
+  outline-offset: 2px;
+}
+
+.button-container:hover .pageButtons,
+.button-container:focus-visible .pageButtons {
   /* Make the text slide out and become visible when hovering the whole button area */
   transform: translateX(-20%);
   opacity: 1;

@@ -1,9 +1,15 @@
 <template>
-  <div class="color-picker-root">
-    <label v-if="label" class="color-picker-label">{{ label }}</label>
+  <!-- T-041: the picker is announced with its label ("Primary colour" etc.), not only vue-color's
+       generic "Chrome Color Picker" -->
+  <div class="color-picker-root" role="group" :aria-labelledby="label ? labelId : null">
+    <label v-if="label" :id="labelId" class="color-picker-label">{{ label }}</label>
     <ChromePicker :value="modelValue" @input="updateColor" />
   </div>
 </template>
+
+<script>
+let pickerCount = 0; // unique ids for aria-labelledby
+</script>
 
 <script setup>
 import { ChromePicker } from 'vue-color';
@@ -20,6 +26,7 @@ const props = defineProps({
   },
 });
 const emit = defineEmits(['update:modelValue']);
+const labelId = `color-picker-label-${++pickerCount}`;
 
 function updateColor(newColor) {
   emit('update:modelValue', newColor.hex || newColor);

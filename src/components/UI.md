@@ -4,6 +4,39 @@ All reusable components live under `src/components/`. Use CSS custom properties 
 
 ---
 
+## Icons (T-041)
+
+Font Awesome 6 **SVG icons only**, from the bundled npm packages (`@fortawesome/fontawesome-svg-core`,
+`free-solid-svg-icons`, `free-brands-svg-icons`, `vue-fontawesome`). No Font Awesome stylesheet,
+webfont or CDN: the app must work offline and in the Capacitor build. `<i class="fa …">` renders
+nothing here, and `e2e/icons.spec.js` fails if one is added to `src/`.
+
+- Every icon is registered once in `src/icons.js` (`library.add(...)`); `main.js` registers
+  `<font-awesome-icon>` globally. Components don't import icons or call `library.add` themselves.
+- New icon: import it in `src/icons.js`, add it to `library.add`, then
+  ```html
+  <font-awesome-icon icon="trash" />                  <!-- solid -->
+  <font-awesome-icon :icon="['fab', 'github']" />     <!-- brands -->
+  ```
+- Icons are decorative: `<font-awesome-icon>` renders `aria-hidden="true"` by default. The control
+  around it carries the name.
+- **Icon-only buttons** need both `aria-label` (screen readers) and `title` (tooltip), e.g.
+  `<button aria-label="Delete task" title="Delete task"><font-awesome-icon icon="trash" /></button>`.
+  An icon next to visible text needs neither.
+
+## Accessibility rules of thumb (T-041)
+
+- Clickable things are `<button>`, `<a>` or `<router-link>`, not `<div @click>`, so Tab, Enter and
+  Space work. If a whole tile is clickable and also holds a menu button, keep the tile's `@click`
+  for the mouse and make its title a `<button>` (see `SetCard.vue`, `FolderCard.vue`); don't put
+  `role="button"` on the tile (a button inside a button is invalid).
+- Form fields need a name: a `<label for>` (`TextField`, `IntInput` do this), or `aria-label`
+  (`DateInput` / `TimeInput` take `aria-label="…"`, default "Date" / "Time").
+- Focus ring: a plain `outline` on `:focus-visible` until T-037's focus token lands.
+- `e2e/a11y.spec.js` runs axe-core on every page (`e2e/README.md` → Accessibility check).
+
+---
+
 ## GeneralComponents
 
 ### `Button.vue`
@@ -55,6 +88,7 @@ Tab container — renders the named slot matching the active tab.
 </Tabs>
 ```
 - **Props:** `tabs` (Array `[{ label, slotName? }]`, required), `initial` (Number, default 0)
+- WAI-ARIA tabs: `role="tab"`/`tabpanel`; Tab reaches the selected tab, ←/→/Home/End switch tabs.
 - **Note:** `slotName` falls back to `label` — avoid spaces in `label` if `slotName` is omitted.
 
 ---
@@ -126,6 +160,7 @@ Dropdown context menu attached to a trigger.
 - **Props:** `modelValue` (Boolean visibility), `items` (Array `[{ label }]`)
 - **Emits:** `update:modelValue`, `select` (item object)
 - **Slots:** `trigger` (defaults to "⋯" button), default (extra items)
+- **`label`:** accessible name + tooltip of the default "⋯" trigger (default `'More actions'`; e.g. `Actions for Spanish`). The trigger has `aria-haspopup`/`aria-expanded`; Escape inside the menu closes it.
 - **Note:** Add `@click.stop` on the wrapper if inside a clickable parent.
 
 ---
@@ -161,8 +196,9 @@ One-way checkbox (cannot uncheck once checked).
 ```html
 <CheckBoxOneWay :checked="item.complete" @checkbox-toggled="onToggle" />
 ```
-- **Props:** `checked` (Boolean)
+- **Props:** `checked` (Boolean), `label` (String, accessible name, default `'Done'`; the list passes `Done: <task>`)
 - **Emits:** `checkbox-toggled`
+- `role="checkbox"` + `aria-checked`; Enter/Space toggle it once (native button behaviour).
 
 ---
 
@@ -316,10 +352,10 @@ Routes come from a hardcoded list.
 
 | Component | Purpose |
 |-----------|---------|
-| `FullPage.vue` | Full-viewport scroll container with section navigation |
+| `FullPage.vue` | Full-viewport scroll container with section navigation (the desktop section boxes are keyboard buttons: "Go to <section>", `aria-current`) |
 | `ProfilePicture.vue` | Circular hero image |
 | `SideScrolling.vue` | Horizontal marquee of tech icons |
-| `Projects.vue` | Project card grid |
+| `Projects.vue` | Project card grid; each card is a `<router-link>` to `/projects/<slug>` with a `:focus-visible` outline |
 | `Experience.vue` | Job history list |
 | `ConnectWithMe.vue` | Social / contact links |
 | `AshEffect.vue` | Falling particle canvas animation |

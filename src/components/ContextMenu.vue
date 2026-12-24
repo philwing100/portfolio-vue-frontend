@@ -2,14 +2,16 @@
   <div class="context-menu-wrapper" ref="wrapper">
     <div class="trigger" @click.stop="toggle">
       <slot name="trigger">
-        <button class="context-default-trigger">⋯</button>
+        <button type="button" class="context-default-trigger" :aria-label="label" :title="label"
+          aria-haspopup="menu" :aria-expanded="visible ? 'true' : 'false'">⋯</button>
       </slot>
     </div>
 
-    <div v-if="visible" class="context-menu" @click.stop>
+    <div v-if="visible" class="context-menu" @click.stop @keydown.esc.stop="visible = false">
       <button
         v-for="(it, i) in items"
         :key="i"
+        type="button"
         class="context-item"
         @click="select(it)"
       >
@@ -26,6 +28,8 @@ export default {
   props: {
     modelValue: { type: Boolean, default: false },
     items: { type: Array, default: () => [] },
+    // accessible name of the default "⋯" trigger (T-041), e.g. "Actions for Spanish"
+    label: { type: String, default: 'More actions' },
   },
   emits: ['update:modelValue', 'select'],
   data() {

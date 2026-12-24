@@ -1,13 +1,18 @@
 <template>
   <div class="pretty-button-container">
+    <!-- T-041: a named checkbox. No @keyup.enter: the native button already turns Enter/Space
+         into a click, and a second toggle on keyup undid it. -->
     <button 
+      type="button"
       class="pretty-button" 
+      role="checkbox"
+      :aria-checked="checked ? 'true' : 'false'"
+      :aria-label="label"
       @mouseenter="hoverButton" 
       @mouseleave="resetButton" 
       @click="toggleCheck" 
-      @keyup.enter="toggleCheck"
     >
-      <span class="button-label">{{ buttonLabel }}</span>
+      <span class="button-label" aria-hidden="true">{{ buttonLabel }}</span>
     </button>
   </div>
 </template>
@@ -19,6 +24,11 @@ export default {
     checked: {
       type: Boolean,
       default: false,
+    },
+    // accessible name, e.g. "Done: Write report"
+    label: {
+      type: String,
+      default: 'Done',
     },
   },
   data() {

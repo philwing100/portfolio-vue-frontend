@@ -5,7 +5,7 @@
 
       <div class="date-picker-container">
         <label>Birth Date:</label>
-        <DateInput v-model="startDate" />
+        <DateInput aria-label="Birth date" v-model="startDate" />
         <!-- weeks remaining text -->
         <div class="weeks-remaining">
           <em>{{ weeksRemaining }} weeks remaining, the future approaches</em>

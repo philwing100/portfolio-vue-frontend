@@ -63,7 +63,7 @@
   
   .job-dates {
     font-size: 0.9rem;
-    color: #777;
+    color: #666; /* #777 on white was 4.47:1, under the 4.5:1 minimum */
   }
   
   .job-description {

@@ -1,12 +1,14 @@
 <template>
   <div class="date-picker">
     <div class="input-wrapper">
-      <input type="text" v-model="formattedDate" @click="showCalendar(formattedDate)" class="date-input" readonly/>
+      <input type="text" v-model="formattedDate" @click="showCalendar(formattedDate)" class="date-input" readonly
+        :aria-label="ariaLabel"
+        @keydown.enter.prevent="showCalendar(formattedDate)" @keydown.space.prevent="showCalendar(formattedDate)"/>
       <span class="dropdown-arrow">&#9660;</span>
     </div>
     <div v-if="isCalendarVisible" class="calendar">
       <div class="calendar-header">
-        <button class="calendar-nav-btn" @click="prevMonth">&lt;</button>
+        <button type="button" class="calendar-nav-btn" aria-label="Previous month" title="Previous month" @click="prevMonth">&lt;</button>
         <div class="month-year-display">
           <span>{{ monthNames[currentMonth] }}</span>
           <Dropdown 
@@ -16,7 +18,7 @@
             class="year-dropdown"
           />
         </div>
-        <button class="calendar-nav-btn" @click="nextMonth">&gt;</button>
+        <button type="button" class="calendar-nav-btn" aria-label="Next month" title="Next month" @click="nextMonth">&gt;</button>
       </div>
       <div class="calendar-grid">
         <div class="day" v-for="(day, index) in weekDays" :key="index">{{ day }}</div>
@@ -47,6 +49,11 @@ export default {
     modelValue: {
       type: String,
       default: null,
+    },
+    // accessible name of the date field (T-041); pass aria-label="…" on the component
+    ariaLabel: {
+      type: String,
+      default: 'Date',
     },
   },
   data() {

@@ -1,12 +1,16 @@
 <template>
   <div class="tabs-root">
     <div class="tabs-list" role="tablist">
-      <button v-for="(tab, idx) in tabs" :key="tab.label" class="tab-trigger" :class="{ active: idx === selectedIndex }"
-        :aria-selected="idx === selectedIndex" :tabindex="idx === selectedIndex ? 0 : -1" @click="selectTab(idx)">
+      <!-- T-041: WAI-ARIA tabs: Tab reaches the selected tab, ←/→/Home/End move between tabs. -->
+      <button v-for="(tab, idx) in tabs" :key="tab.label" ref="tabButtons" type="button" role="tab"
+        class="tab-trigger" :class="{ active: idx === selectedIndex }"
+        :id="`${uid}-tab-${idx}`" :aria-controls="`${uid}-panel`"
+        :aria-selected="idx === selectedIndex ? 'true' : 'false'" :tabindex="idx === selectedIndex ? 0 : -1"
+        @click="selectTab(idx)" @keydown="onTabKeydown($event, idx)">
         {{ tab.label }}
       </button>
     </div>
-    <div class="tabs-content">
+    <div class="tabs-content" role="tabpanel" :id="`${uid}-panel`" :aria-labelledby="`${uid}-tab-${selectedIndex}`">
       <slot :name="tabs[selectedIndex]?.slotName || tabs[selectedIndex]?.label" />
     </div>
   </div>
@@ -14,6 +18,8 @@
 
 <script>
 import colors from '@/assets/colors.json';
+
+let tabsCount = 0; // unique ids for aria-controls / aria-labelledby
 
 export default {
   name: 'Tabs',
@@ -32,11 +38,20 @@ export default {
     return {
       selectedIndex: this.initial,
       colors,
+      uid: `tabs-${++tabsCount}`,
     };
   },
   methods: {
     selectTab(idx) {
       this.selectedIndex = idx;
+    },
+    onTabKeydown(e, idx) {
+      const n = this.tabs.length;
+      const next = { ArrowRight: (idx + 1) % n, ArrowLeft: (idx - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      this.selectTab(next);
+      this.$nextTick(() => this.$refs.tabButtons?.[next]?.focus());
     },
   },
 };

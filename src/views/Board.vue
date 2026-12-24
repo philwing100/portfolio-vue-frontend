@@ -4,7 +4,7 @@
       <div v-if="view === 'board'" class="button-container">
         <div class="bigButton" data-testid="board-prev-day" title="Previous day" @click="shiftDay(-1)"
           :style="{ 'background-color': 'var(--primaryColor)' }">&lt;&lt;</div>
-        <DateInput :style="{ margin: '0rem', color: 'white' }" @date-selected="(d) => (currentDate = d)" v-model="currentDate" />
+        <DateInput aria-label="Day" :style="{ margin: '0rem', color: 'white' }" @date-selected="(d) => (currentDate = d)" v-model="currentDate" />
         <div class="bigButton" data-testid="board-next-day" title="Next day" @click="shiftDay(1)"
           :style="{ 'background-color': 'var(--primaryColor)' }">&gt;&gt;</div>
       </div>

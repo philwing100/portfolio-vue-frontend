@@ -11,6 +11,7 @@
       @keydown.up.prevent="navigateUp"
       @keydown.enter.prevent="selectCurrentTime"
       class="time-input"
+      :aria-label="ariaLabel"
       ref="timeInput"
     />
     <div v-if="isDropdownVisible" class="time-dropdown">
@@ -35,6 +36,11 @@ export default {
     modelValue: {
       type: String,
       default: null,
+    },
+    // accessible name of the time field (T-041); pass aria-label="…" on the component
+    ariaLabel: {
+      type: String,
+      default: 'Time',
     },
     minTime: {
       type: String,
